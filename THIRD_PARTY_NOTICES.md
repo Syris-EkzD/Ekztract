@@ -1,0 +1,18 @@
+# Third-party notices
+
+Ekztract source code is licensed under `GPL-3.0-or-later`. The following components are dependencies of the M0 starter. Their own licenses and attribution requirements remain in effect. A copy of the Apache License 2.0 is in [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
+
+| Component in the resolved debug runtime | License | Upstream |
+|---|---|---|
+| AndroidX Activity 1.10.1, Compose BOM 2025.09.00 (Compose UI 1.9.1, Material 3 1.3.2), Graphics Path 1.0.1, and transitive `androidx.*` modules | Apache-2.0 | [AndroidX](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) |
+| Kotlin standard library 2.2.10 | Apache-2.0 | [Kotlin](https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt) |
+| Kotlin coroutines 1.8.1 and serialization core 1.7.3 | Apache-2.0 | [Coroutines](https://github.com/Kotlin/kotlinx.coroutines/blob/master/LICENSE.txt), [serialization](https://github.com/Kotlin/kotlinx.serialization/blob/master/LICENSE.txt) |
+| JetBrains annotations 23.0.0 | Apache-2.0 | [JetBrains annotations](https://github.com/JetBrains/java-annotations/blob/master/LICENSE.txt) |
+| JSpecify 1.0.0 | Apache-2.0 | [Published POM](https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.pom) |
+| Guava `listenablefuture` 1.0 | Apache-2.0 | [Published POM](https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0.pom) |
+
+The Gradle wrapper is build tooling under Apache-2.0 and is not packaged into the APK. JUnit 4.13.2 and its test dependencies are used only for local tests and are not packaged into the APK.
+
+The resolved dependency graph was inspected with `./gradlew :app:dependencies --configuration debugRuntimeClasspath` on 2026-11-26. No yt-dlp or FFmpeg artifact is integrated. Their licenses, transitive components, native payloads, and redistribution notices require a separate review before M1 integration.
+
+The [GNU compatibility guidance](https://www.gnu.org/licenses/license-compatibility.html) permits combining Apache-2.0 components with GPL version 3. These permissive components retain their original Apache terms; the Ekztract license does not relicense them.

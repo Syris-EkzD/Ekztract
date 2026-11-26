@@ -21,7 +21,7 @@ Maven Central publishes `io.github.junkfood02.youtubedl-android:library:0.18.1` 
 
 Upstream [issue #365](https://github.com/yausername/youtubedl-android/issues/365) reports that five WebP native libraries nested in FFmpeg 0.18.1 remain 4 KB aligned and cause a linker crash on 16 KB page devices. The upstream release note's general 16 KB claim therefore does not clear FFmpeg for this app. Before M1 integration, inspect the exact resolved AARs and nested binaries for each shipped ABI, verify license notices and redistribution obligations (including FFmpeg and bundled components), then test initialization and one authorized download on the owner's device. Do not replace or patch the engine without an owner decision.
 
-The owner still needs to choose whether Ekztract's intended GPL-3.0 license is `GPL-3.0-only` or `GPL-3.0-or-later` before a license file and notices are finalized. No release or redistribution is authorized by this scaffold.
+The owner approved `GPL-3.0-or-later` for Ekztract on 2026-11-26. The resolved starter runtime uses Apache-2.0 components from AndroidX, Kotlin, JetBrains annotations, JSpecify, and Guava. Apache-2.0 is compatible with GPLv3; see [third-party notices](../THIRD_PARTY_NOTICES.md). This review does not clear the proposed extractor or FFmpeg for integration or release.
 
 ## Sources
 

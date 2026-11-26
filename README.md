@@ -11,7 +11,7 @@ M0 starter scaffold, 2026-11-26. The starter screen builds locally; downloads an
 - Application ID: `io.github.syrisekzd.ekztract`
 - Repository target: `Syris-EkzD/Ekztract` (private)
 - Starter version label: `0.1.0`; this is not a usable downloader release.
-- Intended license: GPL-3.0; confirm SPDX variant and bundled dependency obligations before distribution.
+- License: GPL-3.0-or-later; see [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 See [product requirements](docs/PRD.md), [implementation instructions](AGENTS.md), and [M0 handoff](docs/M0-HANDOFF.md).
 

@@ -32,7 +32,7 @@ Initial target sites: Facebook, TikTok, Instagram and X. These are unverified co
 - yt-dlp via youtubedl-android and FFmpeg. Pin compatible versions after dependency resolution and runtime proof; upstream README advertises 0.18.1 but release page marks it prerelease. No blind upgrade or runtime updates.
 - User-initiated background execution: evaluate UIDT JobScheduler for API 34+ and a compliant fallback for older supported versions, or an appropriately typed foreground service if justified. Start from visible user interaction, handle lifecycle and cancellation. Do not claim uninterrupted execution across process death.
 - Input validation -> download to isolated app-private temporary directory -> validate output -> publish via MediaStore pending entry -> report success only after successful publication. Clean up partial output on failure/cancellation. Prefer MP4 with compatible codecs; do not label non-MP4 output as MP4 or promise transcoding without a proven path.
-- GPL-3.0-compatible licensing intended; verify all bundled runtime licenses and redistribution obligations. No external source reuse without license review.
+- GPL-3.0-or-later approved for Ekztract; verify all bundled runtime licenses and redistribution obligations. No external source reuse without license review.
 
 ## Release acceptance
 
