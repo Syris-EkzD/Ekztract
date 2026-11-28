@@ -78,7 +78,7 @@ internal object DownloadSession {
     }
 
     fun finish(task: Task, message: String, uri: Uri?) {
-        main.post {
+        val finishOnMain = {
             if (owner.release(task)) {
                 busy = false
                 progress = null
@@ -89,5 +89,6 @@ internal object DownloadSession {
                 }
             }
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) finishOnMain() else main.post(finishOnMain)
     }
 }

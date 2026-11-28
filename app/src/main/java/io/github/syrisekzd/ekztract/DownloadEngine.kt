@@ -21,9 +21,8 @@ internal class DownloadEngine(private val context: Context) {
 
     /** Returns false once success/failure has already won the terminal decision. */
     fun cancel(): Boolean {
-        if (!terminal.requestCancel()) return false
-        YoutubeDL.getInstance().destroyProcessById(processId)
-        return true
+        // The watchdog performs the wrapper's blocking waitFor away from the caller thread.
+        return terminal.requestCancel()
     }
 
     fun checkActive() = check(!terminal.isCancelRequested()) { "Canceled." }

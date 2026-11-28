@@ -14,6 +14,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import java.io.File
 
@@ -27,6 +29,7 @@ class DownloadService : Service() {
     private lateinit var notifications: NotificationManager
     private var task: DownloadSession.Task? = null
     private var lastUpdate = 0L
+    private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -46,8 +49,9 @@ class DownloadService : Service() {
         try {
             startForeground(NOTIFICATION_ID, notification(claimed, "Starting…", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } catch (_: RuntimeException) {
-            DownloadSession.finish(claimed, "Background download could not start.", null)
+            task = null
             stopSelf(startId)
+            DownloadSession.finish(claimed, "Background download could not start.", null)
             return START_NOT_STICKY
         }
         try {
@@ -80,16 +84,24 @@ class DownloadService : Service() {
                 }
                 val cleaned = cleanupWork(file?.parentFile)
                 if (!cleaned) message += " Temporary files could not be removed."
-                DownloadSession.finish(claimed, message, saved)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                if (saved != null) completeNotification(saved) else failedNotification(message)
-                stopSelf(startId)
+                val resultMessage = message
+                val resultUri = saved
+                main.post {
+                    if (task === claimed) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        if (resultUri != null) completeNotification(resultUri) else failedNotification(resultMessage)
+                        task = null
+                        stopSelf(startId)
+                        DownloadSession.finish(claimed, resultMessage, resultUri)
+                    }
+                }
             }.start()
         } catch (_: RuntimeException) {
             DownloadSession.cancel(claimed.id)
-            DownloadSession.finish(claimed, "Download worker could not start.", null)
             stopForeground(STOP_FOREGROUND_REMOVE)
+            task = null
             stopSelf(startId)
+            DownloadSession.finish(claimed, "Download worker could not start.", null)
         }
         return START_NOT_STICKY
     }
@@ -102,7 +114,9 @@ class DownloadService : Service() {
     }
 
     private fun cancelIntent(task: DownloadSession.Task): PendingIntent {
-        val intent = Intent(this, CancelDownloadReceiver::class.java).putExtra(TASK_ID, task.id)
+        val intent = Intent(this, CancelDownloadReceiver::class.java)
+            .setData(Uri.parse("ekztract://cancel/${task.id}"))
+            .putExtra(TASK_ID, task.id)
         return PendingIntent.getBroadcast(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 

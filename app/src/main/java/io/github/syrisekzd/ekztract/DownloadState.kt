@@ -37,7 +37,7 @@ internal class RecentShareGuard {
 }
 
 internal class TerminalDecision {
-    enum class State { ACTIVE, CANCEL_REQUESTED, SUCCESS, CANCELED, FAILED }
+    enum class State { ACTIVE, CANCEL_REQUESTED, COMMITTING, SUCCESS, CANCELED, FAILED }
     private var state = State.ACTIVE
 
     @Synchronized fun requestCancel(): Boolean {
@@ -54,12 +54,18 @@ internal class TerminalDecision {
         return true
     }
 
-    /** Serialize the irreversible MediaStore visibility change with cancellation. */
-    @Synchronized fun commitPublication(publish: () -> Boolean): Boolean {
-        if (state != State.ACTIVE) return false
-        if (!publish()) return false
-        state = State.SUCCESS
-        return true
+    /** The commit boundary is before the resolver call, which must never block cancellation callers. */
+    fun commitPublication(publish: () -> Boolean): Boolean {
+        synchronized(this) {
+            if (state != State.ACTIVE) return false
+            state = State.COMMITTING
+        }
+        val succeeded = try { publish() } catch (error: Exception) {
+            synchronized(this) { state = State.FAILED }
+            throw error
+        }
+        synchronized(this) { state = if (succeeded) State.SUCCESS else State.FAILED }
+        return succeeded
     }
 
     @Synchronized fun finishError(): State {
@@ -86,13 +92,20 @@ internal class DownloadProblem(
     val cleanupSucceeded: Boolean,
     cause: Exception,
     private val limitReason: String? = null,
+    private val stage: DownloadStage? = null,
 ) : Exception(cause) {
     fun displayMessage(): String {
         val outcome = limitReason ?: if (canceled) "Canceled." else when (val reason = cause) {
             is IllegalArgumentException, is IllegalStateException -> reason.message ?: "Download failed."
-            else -> "Download failed. Check the link and network, then retry."
+            else -> "${stage?.label ?: "Download"} failed. Check the link and network, then retry."
         }
         val cleanup = if (cleanupSucceeded) "No partial files remain." else "Temporary files could not be removed."
         return "$outcome $cleanup"
     }
+}
+
+internal enum class DownloadStage(val label: String) {
+    LINK_CHECK("Link check"), EXTRACTOR_SETUP("Extractor setup"),
+    VIDEO_INSPECTION("Video inspection"), MEDIA_TRANSFER("Media transfer"),
+    VIDEO_VERIFICATION("Video verification"),
 }

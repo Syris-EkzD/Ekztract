@@ -83,6 +83,30 @@ class DownloadStateTest {
         assertFalse(committed.requestCancel())
     }
 
+    @Test fun cancelDoesNotWaitForGalleryCommitIo() {
+        val terminal = TerminalDecision()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val worker = Thread {
+            assertTrue(terminal.commitPublication {
+                entered.countDown()
+                release.await()
+                true
+            })
+        }.apply { start() }
+        try {
+            assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            val started = System.nanoTime()
+            assertFalse(terminal.requestCancel())
+            assertTrue((System.nanoTime() - started) < 500_000_000L)
+        } finally {
+            release.countDown()
+            worker.join(2_000)
+        }
+        assertFalse(worker.isAlive)
+        assertEquals(TerminalDecision.State.SUCCESS, terminal.finishError())
+    }
+
     @Test fun cleanupFailureIsReportedTruthfully() {
         val directory = Files.createTempDirectory("ekztract-cleanup").toFile()
         try {
