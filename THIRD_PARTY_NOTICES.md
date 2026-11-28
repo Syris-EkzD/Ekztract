@@ -20,3 +20,7 @@ The [GNU compatibility guidance](https://www.gnu.org/licenses/license-compatibil
 ## M1 local-test runtime addition
 
 The M1 test APK adds `io.github.junkfood02.youtubedl-android:library:0.18.1` and its `common:0.18.1` module, whose published POMs declare GPL-3.0; source is at [youtubedl-android](https://github.com/yausername/youtubedl-android/tree/0.18.1). The resolved transitive additions include AndroidX AppCompat/Core, Jackson 2.11.1, and Commons IO 2.5 (Apache-2.0). The native payload also contains Python, yt-dlp, QuickJS, OpenSSL, and Python packages without embedded license/notice files. The component-level notice and corresponding-source inventory is incomplete, so this APK is **not cleared for public distribution**. See [M1 dependency evidence](docs/M1-DEPENDENCIES.md). FFmpeg is not included.
+
+## M2 R1 pinned extractor replacement
+
+The owner approved bundling the official [yt-dlp 2026.11.23 zipimport executable](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23) for local debug testing. The binary at `app/src/main/res/raw/ytdlp.bin` has SHA-256 `e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256`, matching the release's `SHA2-256SUMS`. The upstream release identifies the zipimport executable's code as ISC and MIT; [yt-dlp source and license files](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23) remain upstream. The Android wrapper stays at 0.18.1. The APK does not perform runtime updates. This addition does not clear the wider bundled-runtime notice, source, and security inventory needed before public distribution.
