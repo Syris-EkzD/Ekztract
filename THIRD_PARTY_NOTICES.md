@@ -13,6 +13,10 @@ Ekztract source code is licensed under `GPL-3.0-or-later`. The following compone
 
 The Gradle wrapper is build tooling under Apache-2.0 and is not packaged into the APK. JUnit 4.13.2 and its test dependencies are used only for local tests and are not packaged into the APK.
 
-The resolved dependency graph was inspected with `./gradlew :app:dependencies --configuration debugRuntimeClasspath` on 2026-11-26. No yt-dlp or FFmpeg artifact is integrated. Their licenses, transitive components, native payloads, and redistribution notices require a separate review before M1 integration.
+The M0 dependency graph was inspected with `./gradlew :app:dependencies --configuration debugRuntimeClasspath` on 2026-11-26. At that time, no yt-dlp or FFmpeg artifact was integrated.
 
 The [GNU compatibility guidance](https://www.gnu.org/licenses/license-compatibility.html) permits combining Apache-2.0 components with GPL version 3. These permissive components retain their original Apache terms; the Ekztract license does not relicense them.
+
+## M1 local-test runtime addition
+
+The M1 test APK adds `io.github.junkfood02.youtubedl-android:library:0.18.1` and its `common:0.18.1` module, whose published POMs declare GPL-3.0; source is at [youtubedl-android](https://github.com/yausername/youtubedl-android/tree/0.18.1). The resolved transitive additions include AndroidX AppCompat/Core, Jackson 2.11.1, and Commons IO 2.5 (Apache-2.0). The native payload also contains Python, yt-dlp, QuickJS, OpenSSL, and Python packages without embedded license/notice files. The component-level notice and corresponding-source inventory is incomplete, so this APK is **not cleared for public distribution**. See [M1 dependency evidence](docs/M1-DEPENDENCIES.md). FFmpeg is not included.

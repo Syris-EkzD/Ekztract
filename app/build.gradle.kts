@@ -16,10 +16,15 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures {
         compose = true
+    }
+
+    packaging {
+        jniLibs.useLegacyPackaging = true
     }
 
     compileOptions {
@@ -39,6 +44,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.11.1") // Already in yt-dlp runtime.
 
     testImplementation("junit:junit:4.13.2")
 }

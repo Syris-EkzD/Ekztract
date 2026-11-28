@@ -2,7 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Syris-EkzD -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
+        android:usesCleartextTraffic="true"
         android:icon="@drawable/ic_launcher"
         android:label="Ekztract"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
