@@ -45,6 +45,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.11.1") // Already in yt-dlp runtime.
 
     testImplementation("junit:junit:4.13.2")
 }
