@@ -24,6 +24,18 @@ internal class SingleDownloadOwner<T : Any> {
     }
 }
 
+internal class RecentShareGuard {
+    private var lastUrl: String? = null
+    private var lastAt = 0L
+
+    fun isReplay(url: String, now: Long): Boolean = lastUrl == url && now - lastAt in 0 until 60_000L
+
+    fun record(url: String, now: Long) {
+        lastUrl = url
+        lastAt = now
+    }
+}
+
 internal class TerminalDecision {
     enum class State { ACTIVE, CANCEL_REQUESTED, SUCCESS, CANCELED, FAILED }
     private var state = State.ACTIVE
@@ -38,6 +50,14 @@ internal class TerminalDecision {
 
     @Synchronized fun commitSuccess(): Boolean {
         if (state != State.ACTIVE) return false
+        state = State.SUCCESS
+        return true
+    }
+
+    /** Serialize the irreversible MediaStore visibility change with cancellation. */
+    @Synchronized fun commitPublication(publish: () -> Boolean): Boolean {
+        if (state != State.ACTIVE) return false
+        if (!publish()) return false
         state = State.SUCCESS
         return true
     }
@@ -65,9 +85,10 @@ internal class DownloadProblem(
     val canceled: Boolean,
     val cleanupSucceeded: Boolean,
     cause: Exception,
+    private val limitReason: String? = null,
 ) : Exception(cause) {
     fun displayMessage(): String {
-        val outcome = if (canceled) "Canceled." else when (val reason = cause) {
+        val outcome = limitReason ?: if (canceled) "Canceled." else when (val reason = cause) {
             is IllegalArgumentException, is IllegalStateException -> reason.message ?: "Download failed."
             else -> "Download failed. Check the link and network, then retry."
         }

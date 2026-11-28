@@ -9,6 +9,19 @@ import java.net.URI
 import java.net.URL
 
 internal object SafeVideoUrl {
+    // Exact names only. A suffix match would admit attacker-controlled subdomains.
+    private val providers = setOf(
+        "facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com",
+        "mbasic.facebook.com", "fb.watch", "www.fb.watch",
+        "instagram.com", "www.instagram.com", "m.instagram.com", "instagr.am",
+        "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
+        "x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "t.co",
+    )
+
+    fun requireProvider(uri: URI) {
+        require(uri.host?.lowercase() in providers) { "This provider is unsupported." }
+    }
+
     fun parse(value: String): URI {
         require(value.isNotBlank() && value == value.trim() && value.length <= 2048) {
             "Enter one HTTP(S) URL."
@@ -26,6 +39,7 @@ internal object SafeVideoUrl {
             host.split('.').all { it.isNotEmpty() && it.length <= 63 &&
                 it.first().isLetterOrDigit() && it.last().isLetterOrDigit() &&
                 it.all { c -> c.isLetterOrDigit() || c == '-' } }) { "A public host is required." }
+        requireProvider(uri)
         return uri
     }
 

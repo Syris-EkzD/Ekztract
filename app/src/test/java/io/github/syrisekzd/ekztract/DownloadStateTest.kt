@@ -12,6 +12,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DownloadStateTest {
+    @Test fun recentShareIsNotStartedTwice() {
+        val guard = RecentShareGuard()
+        assertFalse(guard.isReplay("https://facebook.com/a", 1_000))
+        guard.record("https://facebook.com/a", 1_000)
+        assertTrue(guard.isReplay("https://facebook.com/a", 2_000))
+        assertFalse(guard.isReplay("https://facebook.com/b", 2_000))
+        assertFalse(guard.isReplay("https://facebook.com/a", 61_000))
+    }
+
     @Test fun ownershipSurvivesCompetingStartAndStaleRelease() {
         val owner = SingleDownloadOwner<Any>()
         val first = Any()
@@ -61,6 +70,19 @@ class DownloadStateTest {
         assertEquals(TerminalDecision.State.SUCCESS, terminal.finishError())
     }
 
+    @Test fun publicationCommitAndCancelAreExclusive() {
+        val canceled = TerminalDecision()
+        assertTrue(canceled.requestCancel())
+        var published = false
+        assertFalse(canceled.commitPublication { published = true; true })
+        assertFalse(published)
+
+        val committed = TerminalDecision()
+        assertTrue(committed.commitPublication { published = true; true })
+        assertTrue(published)
+        assertFalse(committed.requestCancel())
+    }
+
     @Test fun cleanupFailureIsReportedTruthfully() {
         val directory = Files.createTempDirectory("ekztract-cleanup").toFile()
         try {
@@ -74,5 +96,10 @@ class DownloadStateTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test fun resourceLimitMessageIsDistinctFromUserCancellation() {
+        val problem = DownloadProblem(true, true, IllegalStateException("Canceled."), "Download exceeded 100 MB.")
+        assertTrue(problem.displayMessage().startsWith("Download exceeded 100 MB."))
     }
 }

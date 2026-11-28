@@ -37,6 +37,7 @@ class VideoSelectionTest {
         val request = singleVideoRequest("https://example.com/video", File("video.%(ext)s"))
         assertEquals("!playlist_id", request.getOption("--break-match-filters"))
         assertTrue(request.hasOption("--no-playlist"))
+        assertEquals("2M", request.getOption("--limit-rate"))
         assertFalse(request.hasOption("--max-downloads"))
     }
 }

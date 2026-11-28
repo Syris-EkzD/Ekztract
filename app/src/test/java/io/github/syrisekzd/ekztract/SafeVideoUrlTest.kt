@@ -9,7 +9,7 @@ import org.junit.Test
 
 class SafeVideoUrlTest {
     @Test fun acceptsSinglePublicHttpsUrl() {
-        assertEquals("example.com", SafeVideoUrl.parse("https://example.com/watch?v=1").host)
+        assertEquals("www.facebook.com", SafeVideoUrl.parse("https://www.facebook.com/watch?v=1").host)
     }
 
     @Test fun rejectsAmbiguousOrUnsafeInput() {
@@ -17,7 +17,8 @@ class SafeVideoUrlTest {
             "", " https://example.com", "https://example.com\nhttps://example.org",
             "file:///etc/passwd", "https://user:pass@example.com/", "https://localhost/a",
             "https://127.0.0.1/a#part", "https://example.local/a", "https://example.com:8080/a",
-            "https://example.com@127.0.0.1/a",
+            "https://example.com@127.0.0.1/a", "https://facebook.com.evil.example/watch",
+            "https://evil.example/facebook.com/watch", "https://example.com/watch",
         ).forEach { value -> assertThrows(IllegalArgumentException::class.java) { SafeVideoUrl.parse(value) } }
     }
 
