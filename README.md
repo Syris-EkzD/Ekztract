@@ -6,7 +6,7 @@ Ekztract is a personal, local-first Android utility for downloading authorized m
 
 ## Status
 
-M1 local test candidate, 2026-11-28. The app has a temporary foreground screen for one authorized URL and app-private video playback. See [M1 dependency evidence](docs/M1-DEPENDENCIES.md) and Issue #2 for exact device acceptance. Share intake, background execution, gallery publication, and broad provider compatibility are not implemented.
+M2 local test candidate, 2026-11-28. Sharing a single authorized video link to Ekztract starts a background download immediately; a completed video is saved under `Movies/Ekztract`. Manual paste is a fallback. See [M2 integration evidence](docs/M2-EVIDENCE.md) for exact verification and limits. Provider-wide compatibility and public distribution are not established.
 
 - Application ID: `io.github.syrisekzd.ekztract`
 - Repository target: `Syris-EkzD/Ekztract` (private)
@@ -24,7 +24,7 @@ Install JDK 17 or newer, Android SDK platform 36 and Build Tools 36.0.0. Run fro
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. It is signed with a local debug key, which is never committed. To install on an authorized connected arm64-v8a device, run `adb install -r app/build/outputs/apk/debug/app-debug.apk`. The M1 test screen accepts one HTTP(S) URL; completed output stays app-private and is not published to the gallery.
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. It is signed with a local debug key, which is never committed. To install on an authorized connected arm64-v8a device, run `adb install -r app/build/outputs/apk/debug/app-debug.apk`. The manual screen accepts one supported HTTP(S) provider URL. The app permits one active download, limits accepted media to 100 MB, and does not resume a task after process death or force-stop. If notifications are hidden, reopen Ekztract for status and cancellation.
 
 See [M0 dependency notes](docs/M0-DEPENDENCIES.md) and [M1 dependency evidence](docs/M1-DEPENDENCIES.md) for extractor decisions and limits.
 
