@@ -12,5 +12,11 @@ These are verbatim public upstream release texts for identified components, coll
 | Commons-IO-2.22.0-NOTICE.txt | https://github.com/apache/commons-io/blob/rel/commons-io-2.22.0/NOTICE.txt |
 | Commons-Codec-1.19.0-NOTICE.txt | https://github.com/apache/commons-codec/blob/rel/commons-codec-1.19.0/NOTICE.txt |
 | Commons-Lang-3.18.0-NOTICE.txt | https://github.com/apache/commons-lang/blob/rel/commons-lang-3.18.0/NOTICE.txt |
+| Jackson-Core-2.21.7-NOTICE.txt | https://github.com/FasterXML/jackson-core/blob/jackson-core-2.21.7/src/main/resources/META-INF/jackson-core-NOTICE |
+| Jackson-Core-FastDoubleParser-LICENSE.txt | https://github.com/FasterXML/jackson-core/blob/jackson-core-2.21.7/src/main/resources/META-INF/FastDoubleParser-LICENSE |
+| Jackson-Core-FastDoubleParser-ThirdParty-LICENSE.txt | https://github.com/FasterXML/jackson-core/blob/jackson-core-2.21.7/src/main/resources/META-INF/FastDoubleParser-ThirdParty-LICENSE |
+| Jackson-Core-Schubfach-LICENSE.txt | https://github.com/FasterXML/jackson-core/blob/jackson-core-2.21.7/src/main/resources/META-INF/Schubfach-LICENSE |
+| Jackson-Databind-2.21.7-NOTICE.txt | https://github.com/FasterXML/jackson-databind/blob/jackson-databind-2.21.7/src/main/resources/META-INF/NOTICE |
+| Jackson-Annotations-2.21-NOTICE.txt | https://github.com/FasterXML/jackson-annotations/blob/jackson-annotations-2.21/src/main/resources/META-INF/NOTICE |
 
 The root LICENSE supplies GPLv3 text (also the wrapper's license). ../Apache-2.0.txt supplies the general Apache license text. Collect remaining artifact-specific notices, including additional component-specific terms and copyright notices in the shipped artifacts, before release. This collection contains no APK and is not a complete corresponding-source archive. See docs/M5-RELEASE-EVIDENCE.md and issue #10.

@@ -1,0 +1,18 @@
+# M5 public-materials assessment — 2026-11-30
+
+The owner has selected public materials only, no upstream contact or runtime replacement. This assessment records the final bounded source search; not a legal opinion or release clearance.
+
+## Established public source leads
+
+- [Wrapper release 0.18.1](https://github.com/yausername/youtubedl-android/tree/d725d5c9a18c3a99a13ee0308bf78275dc310760): wrapper source and Gradle build inputs; prebuilt native archives included, not their complete generating inputs.
+- [Python 3.12.11 bump](https://github.com/yausername/youtubedl-android/commit/ed17169174832cbdd3839f7f5d5b35c9cc72e85f), September 27, 2025: replaces native binaries only.
+- [QuickJS integration](https://github.com/yausername/youtubedl-android/commit/4e2bb8b4dbe15d13f57cf37c72e155b9f359d3fb), November 7, 2025: wrapper change plus native binaries, no matching build recipe recorded.
+- [Termux Python recipe](https://github.com/termux/termux-packages/tree/4661b33dee05d9abb63b659656cce831eceb4557/packages/python), August 27, 2025: actual historical recipe version 3.12.11 revision 1, including Android patches. Plausible source lead, not established as the one used to produce the wrapper's binaries.
+- [Earlier contributor guide #293](https://github.com/yausername/youtubedl-android/issues/293): demonstrates Termux packaging and executable extraction for Python 3.11 in 2024; explicitly not a reviewed 0.18.1 producing recipe.
+- [Mutagen 1.47.0](https://github.com/quodlibet/mutagen/tree/release-1.47.0), [PyCryptodome 3.23.0](https://github.com/Legrandin/pycryptodome/tree/v3.23.0), [CPython 3.12.11](https://github.com/python/cpython/tree/v3.12.11), [QuickJS release information](https://bellard.org/quickjs/), and [yt-dlp 2026.11.23](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23): public source and license leads. Exact shipped native modifications and compiled-extension correspondence not established.
+
+## Disposition
+
+The GPLv3 corresponding-source definition and conveyance conditions in [sections 1 and 6](https://www.gnu.org/licenses/gpl-3.0.en.html) do not demand historical CI logs or bit-identical reproduction. However the public sources inspected do not establish sufficient source, modifications and relevant build/installation materials for the covered bundled work. The separate permissive components require their applicable license and attribution terms; their relationship to corresponding-source requirements must be assessed, not assumed. The 0.18.1 tagged build guide remains stale; upstream #363 is unresolved. Do not represent the candidate Termux recipe as confirmed provenance. Material missing items: native runtime build/install integration and modifications, component-level notices for the actual packaged artifact (including yt-dlp zipimport, not the PyInstaller-wide license list by assumption), and native security/TLS evidence including exact OpenSSL patch and CA trust origin. Jackson embedded parser texts and versioned notices collected under licenses/upstream are useful partial progress.
+
+No further general audit or speculative searching is justified under the present constraints without a new concrete evidence lead. Keep personal-use runtime and UI freeze. Official APK distribution remains NO-GO; M5 stays open/blocked. Source-only development remains possible, subject to applicable source license conditions. Alternative future decisions require owner authorization: establish missing materials, evaluate a bounded better-documented runtime candidate, or defer distribution. No upstream contact, signing, sharing, native replacement or claim of compliance clearance.
