@@ -37,7 +37,7 @@ jobs:
           ./gradlew :app:dependencyInsight --dependency com.fasterxml.jackson.core --configuration debugRuntimeClasspath
           ./gradlew :app:dependencyInsight --dependency com.fasterxml.jackson.core --configuration releaseRuntimeClasspath
       - name: Verify and build
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Inspect debug APK without uploading
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
