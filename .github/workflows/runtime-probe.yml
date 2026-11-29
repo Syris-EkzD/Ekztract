@@ -28,6 +28,11 @@ jobs:
           for path in com.chaquo.python.gradle.plugin/17.2.0/com.chaquo.python.gradle.plugin-17.2.0.pom gradle/17.2.0/gradle-17.2.0.pom; do
             curl --silent --show-error --location --max-time 30 --output /dev/null --write-out "%{http_code} $path\\n" "$repo/$path"
           done
+      - name: Offline format selection regression
+        run: |
+          python3.13 -m venv "$RUNNER_TEMP/probe-format-tests"
+          "$RUNNER_TEMP/probe-format-tests/bin/python" -m pip install --no-deps yt-dlp==2026.11.23
+          "$RUNNER_TEMP/probe-format-tests/bin/python" runtime-poc/test_format_selection.py
       - name: Resolve probe dependencies
         run: ./gradlew -p runtime-poc :probe:dependencies --configuration debugRuntimeClasspath --info --stacktrace
       - name: Build isolated probe and instrumentation

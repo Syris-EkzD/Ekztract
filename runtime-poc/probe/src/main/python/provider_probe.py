@@ -16,6 +16,7 @@ HOSTS = {
     "tiktok": "tiktok.com www.tiktok.com m.tiktok.com vm.tiktok.com vt.tiktok.com",
     "x": "x.com www.x.com twitter.com www.twitter.com mobile.twitter.com t.co",
 }
+VIDEO_FORMAT = "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]"
 PREFIXES = {"facebook": "facebook", "instagram": "instagram", "tiktok": "tiktok", "x": "twitter"}
 
 
@@ -91,9 +92,15 @@ def single(info, family):
         raise ValueError("unexpected extractor")
 
 
+def combined_format(info):
+    return all(isinstance(info.get(key), str) and info[key] and info[key] != "none"
+               for key in ("vcodec", "acodec"))
+
+
 def run(url, output):
     # Output comes from the private Java worker, not the instrumentation caller.
     stage = "preflight"
+    combined_count = None
     try:
         url, family = preflight(url)
         stage = "metadata"
@@ -102,15 +109,23 @@ def run(url, output):
             single(info, family)
             if len(json.dumps(ydl.sanitize_info(info))) > 1_000_000:
                 raise ValueError("metadata limit")
+        stage = "format_selection"
+        formats = info.get("formats") or [info]
+        combined_count = sum(combined_format(item) for item in formats)
+        if combined_count == 0:
+            return json.dumps({"ok": False, "stage": stage,
+                               "error": "NoCombinedVideoFormat", "combined_count": 0})
         stage = "transfer"
         with YoutubeDL(options(url, ["--break-match-filters", "!playlist_id",
                 "--max-filesize", "100M", "--limit-rate", "2M", "--fragment-retries", "1",
-                "-f", "best[ext=mp4]/best", "-o", os.path.join(output, "video.%(ext)s")])) as ydl:
+                "-f", VIDEO_FORMAT, "-o", os.path.join(output, "video.%(ext)s")])) as ydl:
             info = ydl.extract_info(url, download=True)
             single(info, family)
+            if not combined_format(info):
+                raise ValueError("selected format lacks video or audio")
         stage = "tls_evidence"
-        return json.dumps({"ok": True, "provider": family, "openssl": ssl.OPENSSL_VERSION,
+        return json.dumps({"ok": True, "provider": family, "combined_count": combined_count, "openssl": ssl.OPENSSL_VERSION,
                            "ca_count": ssl.create_default_context().cert_store_stats()["x509_ca"]})
     except Exception as error:
         # Do not propagate private URL, response text, metadata, or tracebacks to reports.
-        return json.dumps({"ok": False, "stage": stage, "error": type(error).__name__})
+        return json.dumps({"ok": False, "stage": stage, "error": type(error).__name__, "combined_count": combined_count})
