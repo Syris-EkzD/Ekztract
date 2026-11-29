@@ -25,10 +25,10 @@ def validate(url):
     p = urllib.parse.urlsplit(url)
     host = p.hostname
     family = next((k for k, v in HOSTS.items() if host in v.split()), None)
-    if p.scheme != "https" or p.username is not None or p.password is not None or p.fragment or p.port not in (None, 443) or family is None:
+    if p.scheme != "https" or p.username is not None or p.password is not None or "#" in url or p.port not in (None, 443) or family is None:
         raise ValueError("unsupported HTTPS provider URL")
     addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
+    if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global or ipaddress.ip_address(a[4][0]).is_multicast for a in addresses):
         raise ValueError("nonpublic host")
     return family
 
@@ -93,20 +93,24 @@ def single(info, family):
 
 def run(url, output):
     # Output comes from the private Java worker, not the instrumentation caller.
+    stage = "preflight"
     try:
         url, family = preflight(url)
+        stage = "metadata"
         with YoutubeDL(options(url, ["--flat-playlist", "--playlist-end", "2", "--simulate"])) as ydl:
             info = ydl.extract_info(url, download=False)
             single(info, family)
             if len(json.dumps(ydl.sanitize_info(info))) > 1_000_000:
                 raise ValueError("metadata limit")
+        stage = "transfer"
         with YoutubeDL(options(url, ["--break-match-filters", "!playlist_id",
                 "--max-filesize", "100M", "--limit-rate", "2M", "--fragment-retries", "1",
                 "-f", "best[ext=mp4]/best", "-o", os.path.join(output, "video.%(ext)s")])) as ydl:
             info = ydl.extract_info(url, download=True)
             single(info, family)
-        return json.dumps({"provider": family, "openssl": ssl.OPENSSL_VERSION,
+        stage = "tls_evidence"
+        return json.dumps({"ok": True, "provider": family, "openssl": ssl.OPENSSL_VERSION,
                            "ca_count": ssl.create_default_context().cert_store_stats()["x509_ca"]})
     except Exception as error:
         # Do not propagate private URL, response text, metadata, or tracebacks to reports.
-        raise RuntimeError("provider probe failed: " + type(error).__name__) from None
+        return json.dumps({"ok": False, "stage": stage, "error": type(error).__name__})

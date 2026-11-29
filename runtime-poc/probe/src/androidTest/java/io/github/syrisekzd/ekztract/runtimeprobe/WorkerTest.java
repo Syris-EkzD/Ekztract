@@ -74,7 +74,7 @@ public final class WorkerTest {
         String url = InstrumentationRegistry.getArguments().getString("providerUrl");
         String provider = InstrumentationRegistry.getArguments().getString("provider");
         assumeTrue("No explicit local authorized fixture", url != null && provider != null);
-        assertTrue(java.util.Set.of("facebook", "instagram", "tiktok", "x").contains(provider));
+        assertTrue(java.util.Arrays.asList("facebook", "instagram", "tiktok", "x").contains(provider));
         File output = new File(context.getCacheDir(), "provider-probe-1000");
         assertFalse("Stale private probe directory; inspect before retry", output.exists());
         boolean safeToClean = false;
@@ -96,6 +96,7 @@ public final class WorkerTest {
             safeToClean = true; // Terminal reply is sent only after worker work exits.
             assertEquals(m.getData().getString("text"), ProbeService.RESULT, m.what);
             JSONObject result = new JSONObject(m.getData().getString("text"));
+            assertTrue("provider check: " + result.optString("stage") + "/" + result.optString("error"), result.optBoolean("ok", false));
             assertEquals(provider, result.getString("provider"));
             File[] files = output.listFiles();
             assertNotNull(files);
