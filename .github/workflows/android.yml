@@ -22,10 +22,11 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Report runtime dependencies
+        run: |
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath
+          ./gradlew :app:dependencyInsight --dependency com.fasterxml.jackson.core --configuration debugRuntimeClasspath
+          ./gradlew :app:dependencyInsight --dependency com.fasterxml.jackson.core --configuration releaseRuntimeClasspath
       - name: Verify and build
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ekztract-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error

@@ -33,6 +33,49 @@ class VideoSelectionTest {
         }
     }
 
+    @Test fun acceptsRepresentativeFormatsAndHttpHeaders() {
+        VideoSelection.requireSingleVideo(
+            """{"id":"one","_type":"video","formats":[{"url":"https://example.com/video.mp4","http_headers":{"User-Agent":"example"}}],"playlist":null}""",
+        )
+    }
+
+    @Test fun rejectsExcessiveNestingBeforeTreeConstruction() {
+        fun nested(arrays: Int) = """{"id":"one","url":"x","extra":""" +
+            "[".repeat(arrays) + "0" + "]".repeat(arrays) + "}"
+        // The root counts as one nesting level.
+        VideoSelection.requireSingleVideo(nested(63))
+        val objectNest = """{"id":"one","url":"x","extra":""" +
+            """{"value":""".repeat(2_000) + "0" + "}".repeat(2_000) + "}"
+        listOf(nested(64), nested(2_000), objectNest).forEach { json ->
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                VideoSelection.requireSingleVideo(json)
+            }
+            assertEquals("Video metadata could not be verified.", error.message)
+        }
+    }
+
+    @Test fun rejectsOversizedDocumentAndConstrainedTokens() {
+        val prefix = """{"id":"one","url":"x","extra":"""
+        val oversizedDocument = prefix + "\"" + "x".repeat(1_000_000) + "\"}"
+        val oversizedNumber = prefix + "9".repeat(1_001) + "}"
+        val oversizedName = """{"id":"one","url":"x","""" + "x".repeat(65_537) + """":0}"""
+        val documentError = assertThrows(IllegalArgumentException::class.java) {
+            VideoSelection.requireSingleVideo(oversizedDocument)
+        }
+        assertEquals("Video metadata is too large.", documentError.message)
+        listOf(oversizedNumber, oversizedName).forEach { json ->
+            assertThrows(IllegalArgumentException::class.java) {
+                VideoSelection.requireSingleVideo(json)
+            }
+        }
+    }
+
+    @Test fun rejectsMalformedMetadata() {
+        assertThrows(IllegalArgumentException::class.java) {
+            VideoSelection.requireSingleVideo("""{"id":"one","url":"x","extra":[}""")
+        }
+    }
+
     @Test fun realDownloadCommandRejectsPlaylistEntries() {
         val request = singleVideoRequest("https://example.com/video", File("video.%(ext)s"))
         assertEquals("!playlist_id", request.getOption("--break-match-filters"))
