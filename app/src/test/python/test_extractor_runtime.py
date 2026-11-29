@@ -125,7 +125,7 @@ class PipelineTest(unittest.TestCase):
         downloads = []
 
         class TikTokFixtureIE(InfoExtractor):
-            _VALID_URL = r"https://www\\.tiktok\\.com/video/(?P<id>\\d+)$"
+            _VALID_URL = r"https://www\.tiktok\.com/video/(?P<id>\d+)$"
 
             def _real_extract(self, url):
                 calls.append(url)
@@ -141,10 +141,12 @@ class PipelineTest(unittest.TestCase):
             downloads.append(info["id"])
             raise TransferBoundaryReached()
 
-        with tempfile.TemporaryDirectory() as output, \\
-                patch.object(SingleVideoDL, "__init__", init), \\
-                patch.object(YoutubeDL, "dl", dl), \\
-                patch.object(YoutubeDL, "urlopen", side_effect=AssertionError("network forbidden")):
+        with (
+            tempfile.TemporaryDirectory() as output,
+            patch.object(SingleVideoDL, "__init__", init),
+            patch.object(YoutubeDL, "dl", dl),
+            patch.object(YoutubeDL, "urlopen", side_effect=AssertionError("network forbidden")),
+        ):
             if accepted:
                 with self.assertRaises(TransferBoundaryReached):
                     run("https://www.tiktok.com/video/1", output, Reporter())
