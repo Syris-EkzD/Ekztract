@@ -55,5 +55,7 @@ dependencies {
         implementation("commons-io:commons-io:2.22.0")
     }
 
+    // The wrapper exposes common as an implementation dependency, not compile API.
+    testImplementation("io.github.junkfood02.youtubedl-android:common:0.18.1")
     testImplementation("junit:junit:4.13.2")
 }
