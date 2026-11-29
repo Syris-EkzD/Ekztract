@@ -24,3 +24,8 @@ The M1 test APK adds `io.github.junkfood02.youtubedl-android:library:0.18.1` and
 ## M2 R1 pinned extractor replacement
 
 The owner approved bundling the official [yt-dlp 2026.11.23 zipimport executable](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23) for local debug testing. The binary at `app/src/main/res/raw/ytdlp.bin` has SHA-256 `e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256`, matching the release's `SHA2-256SUMS`. The upstream release identifies the zipimport executable's code as ISC and MIT; [yt-dlp source and license files](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23) remain upstream. The Android wrapper stays at 0.18.1. The APK does not perform runtime updates. This addition does not clear the wider bundled-runtime notice, source, and security inventory needed before public distribution.
+
+
+## M5 Jackson hardening candidate
+
+The app declares the [Jackson 2.21.7 BOM](https://github.com/FasterXML/jackson-bom/tree/jackson-bom-2.21.7), which aligns Core and Databind to 2.21.7 and Annotations to 2.21 (Apache-2.0). See [Core](https://github.com/FasterXML/jackson-core/tree/jackson-core-2.21.7), [Databind](https://github.com/FasterXML/jackson-databind/tree/jackson-databind-2.21.7), and [Annotations](https://github.com/FasterXML/jackson-annotations/tree/jackson-annotations-2.21). The older version above is historical M1 evidence. This change addresses the affected dependency in [CVE-2020-36518](https://github.com/advisories/GHSA-57j2-w4cx-62h2) and adds explicit metadata parser limits. Resolved debug/release graphs and CI are required evidence; this declaration does not establish full distribution clearance. Native runtime, notices and corresponding-source gaps remain open in Issue #10.

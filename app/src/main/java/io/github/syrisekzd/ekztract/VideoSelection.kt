@@ -3,14 +3,30 @@
 
 package io.github.syrisekzd.ekztract
 
+import com.fasterxml.jackson.core.JsonFactory
+import com.fasterxml.jackson.core.StreamReadConstraints
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 
 internal object VideoSelection {
-    private val mapper = ObjectMapper()
+    // The extractor emits shallow metadata. Bound nesting before building a tree;
+    // the document/string budget matches DownloadEngine's existing character limit.
+    private const val MAX_METADATA_CHARS = 1_000_000
+    private val mapper = ObjectMapper(
+        JsonFactory().setStreamReadConstraints(
+            StreamReadConstraints.builder()
+                .maxNestingDepth(64)
+                .maxDocumentLength(MAX_METADATA_CHARS.toLong())
+                .maxStringLength(MAX_METADATA_CHARS)
+                .maxNameLength(65_536)
+                .maxNumberLength(1_000)
+                .build(),
+        ),
+    )
 
     /** Accept only one resolved video JSON object; never select an entry from a collection. */
     fun requireSingleVideo(json: String) {
+        require(json.length <= MAX_METADATA_CHARS) { "Video metadata is too large." }
         try {
             mapper.factory.createParser(json).use { parser ->
                 val item: JsonNode = mapper.readTree(parser)
