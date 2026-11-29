@@ -1,6 +1,9 @@
 """Offline regression using the actual pinned yt-dlp selector; no provider requests."""
 import sys
 import unittest
+import tempfile
+from unittest.mock import patch
+from yt_dlp.extractor.common import InfoExtractor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/python"))
@@ -97,6 +100,73 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(2 * 1024 * 1024, opts["ratelimit"])
         self.assertEqual(VIDEO_FORMAT, opts["format"])
         self.assertEqual("/tmp/fixture", opts["paths"]["temp"])
+
+
+class TransferBoundaryReached(BaseException):
+    """Stops the synthetic control at the actual yt-dlp downloader boundary."""
+
+
+class Reporter:
+    def report(self, stage, percent):
+        pass
+
+    def validateMetadata(self, metadata):
+        pass
+
+
+class PipelineTest(unittest.TestCase):
+    def exercise(self, changed, accepted):
+        def video(identifier):
+            return {"id": identifier, "title": "synthetic", "formats": [
+                fmt("combined", "mp4", "h264", "aac")]}
+
+        responses = iter([video("original"), changed(video)])
+        calls = []
+        downloads = []
+
+        class TikTokFixtureIE(InfoExtractor):
+            _VALID_URL = r"https://www\\.tiktok\\.com/video/(?P<id>\\d+)$"
+
+            def _real_extract(self, url):
+                calls.append(url)
+                return next(responses)
+
+        original_init = SingleVideoDL.__init__
+
+        def init(ydl, params=None, auto_init=True):
+            original_init(ydl, params, auto_init=False)
+            ydl.add_info_extractor(TikTokFixtureIE())
+
+        def dl(ydl, name, info, *args, **kwargs):
+            downloads.append(info["id"])
+            raise TransferBoundaryReached()
+
+        with tempfile.TemporaryDirectory() as output, \\
+                patch.object(SingleVideoDL, "__init__", init), \\
+                patch.object(YoutubeDL, "dl", dl), \\
+                patch.object(YoutubeDL, "urlopen", side_effect=AssertionError("network forbidden")):
+            if accepted:
+                with self.assertRaises(TransferBoundaryReached):
+                    run("https://www.tiktok.com/video/1", output, Reporter())
+            else:
+                self.assertEqual("unsupported", run("https://www.tiktok.com/video/1", output, Reporter()))
+            self.assertEqual([], list(Path(output).iterdir()))
+        self.assertEqual(2, len(calls))
+        self.assertEqual(["original"] if accepted else [], downloads)
+
+    def test_changed_id_rejected_before_download(self):
+        self.exercise(lambda video: video("different"), False)
+
+    def test_collection_rejected_before_download(self):
+        self.exercise(lambda video: {"_type": "playlist", "id": "collection",
+                                    "entries": [video("original")]}, False)
+
+    def test_additional_entries_rejected_before_download(self):
+        self.exercise(lambda video: dict(video("original"),
+                      additional_urls=["https://example.invalid/other"]), False)
+
+    def test_matching_single_video_reaches_downloader(self):
+        self.exercise(lambda video: video("original"), True)
 
 
 if __name__ == "__main__":

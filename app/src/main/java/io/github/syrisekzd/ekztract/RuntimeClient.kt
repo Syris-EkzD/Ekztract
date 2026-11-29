@@ -60,7 +60,8 @@ internal class RuntimeClient(private val context: Context, private val id: Strin
         override fun onBindingDied(name: ComponentName) { ready.countDown() }
     }
 
-    fun run(url: String, checkActive: () -> Unit, report: (DownloadStage, Int?) -> Unit) {
+    fun run(url: String, checkActive: () -> Unit, report: (DownloadStage, Int?) -> Unit,
+            absoluteDeadline: Long = SystemClock.elapsedRealtime() + RuntimeLimits.MAX_DURATION_MS) {
         var bound = false
         var attempted = false
         try {
@@ -79,9 +80,16 @@ internal class RuntimeClient(private val context: Context, private val id: Strin
             // until the binder has died or later recovery acquires the writer lock.
             safeToClean = false
             attempted = true
-            send(worker, RuntimeProtocol.START, url)
+            send(worker, RuntimeProtocol.START, url, absoluteDeadline)
+            var nextHeartbeat = SystemClock.elapsedRealtime() + RuntimeLimits.HEARTBEAT_MS
             while (true) {
                 checkActive()
+                val now = SystemClock.elapsedRealtime()
+                check(now < absoluteDeadline) { "Download exceeded the 20-minute limit." }
+                if (now >= nextHeartbeat) {
+                    send(worker, RuntimeProtocol.HEARTBEAT)
+                    nextHeartbeat = now + RuntimeLimits.HEARTBEAT_MS
+                }
                 progress.getAndSet(null)?.let { report(it.stage, it.percent.takeIf { p -> p in 0..100 }) }
                 result.get()?.let {
                     report(it.stage, null)
@@ -92,24 +100,20 @@ internal class RuntimeClient(private val context: Context, private val id: Strin
                 Thread.sleep(100)
             }
         } finally {
-            if (attempted) {
-                endpoint.get()?.let {
-                    try { send(it, RuntimeProtocol.STOP) } catch (_: RemoteException) { }
-                }
-            }
-            if (bound) runCatching { context.unbindService(connection) }
-            if (attempted) {
-                safeToClean = try { dead.await(10, TimeUnit.SECONDS) }
-                    catch (_: InterruptedException) { false }
-            }
+            safeToClean = finishRuntimeConnection(attempted,
+                { endpoint.get()?.let { send(it, RuntimeProtocol.STOP) } },
+                { if (bound) context.unbindService(connection) },
+                { dead.await(RuntimeLimits.LEASE_MS + 2 * RuntimeLimits.POLL_MS, TimeUnit.MILLISECONDS) })
         }
     }
 
-    private fun send(worker: IBinder, command: Int, url: String? = null) {
+    private fun send(worker: IBinder, command: Int, url: String? = null, deadline: Long? = null) {
         Messenger(worker).send(Message.obtain(null, command).apply {
             data = Bundle().apply {
                 putString(RuntimeProtocol.ID, id)
                 if (url != null) putString(RuntimeProtocol.URL, url)
+                if (deadline != null) putLong(RuntimeProtocol.DEADLINE, deadline)
+                putLong(RuntimeProtocol.SENT_AT, SystemClock.elapsedRealtime())
             }
             replyTo = reply
         })

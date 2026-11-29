@@ -31,29 +31,24 @@ internal class DownloadEngine(private val context: Context) {
     /** Blocking call; invoke only on a worker thread. The session owns the returned cache file. */
     fun download(rawUrl: String, progress: (String, Int?) -> Unit): File {
         var stage = DownloadStage.LINK_CHECK
-        val started = SystemClock.elapsedRealtime()
+        val deadline = SystemClock.elapsedRealtime() + RuntimeLimits.MAX_DURATION_MS
         val watchdog = Thread {
             while (watching) {
                 try {
-                    val elapsed = SystemClock.elapsedRealtime() - started
                     val bytes = work?.walkTopDown()?.filter(File::isFile)?.sumOf(File::length) ?: 0L
-                    limitReason = when {
-                        elapsed > 20 * 60_000L -> "Download exceeded the 20-minute limit."
-                        bytes > 100_000_000L -> "Download exceeded 100 MB."
-                        StatFs(context.cacheDir.absolutePath).availableBytes < 64_000_000L -> "Not enough free storage to continue."
-                        else -> limitReason
-                    }
+                    limitReason = RuntimeLimits.exceeded(SystemClock.elapsedRealtime(), deadline, bytes,
+                        StatFs(context.cacheDir.absolutePath).availableBytes) ?: limitReason
                     if (limitReason != null) cancel()
                 } catch (_: Exception) {
                     limitReason = "Storage could not be monitored."
                     cancel()
                 }
-                try { Thread.sleep(500) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(RuntimeLimits.POLL_MS) } catch (_: InterruptedException) { break }
             }
         }
         try {
             checkActive()
-            check(StatFs(context.cacheDir.absolutePath).availableBytes >= 200_000_000L) {
+            check(StatFs(context.cacheDir.absolutePath).availableBytes >= RuntimeLimits.INITIAL_BYTES) {
                 "At least 200 MB of free space is required."
             }
             watching = true
@@ -68,7 +63,7 @@ internal class DownloadEngine(private val context: Context) {
             check(root.exists() || root.mkdirs()) { "Cannot create temporary storage." }
             work = File(root, processId)
             check(work!!.mkdir()) { "Cannot create download directory." }
-            runtime.run(destination.toString(), ::checkActive) { next, percent ->
+            runtime.run(destination.toString(), ::checkActive, { next, percent ->
                 stage = next
                 if (!terminal.isCancelRequested()) {
                     val message = when (next) {
@@ -78,7 +73,7 @@ internal class DownloadEngine(private val context: Context) {
                     }
                     progress(message, percent)
                 }
-            }
+            }, deadline)
             check(runtime.safeToClean) { "Extractor worker termination could not be confirmed." }
             checkActive()
             val output = work!!.listFiles()?.singleOrNull { it.isFile && !it.name.endsWith(".part") }
