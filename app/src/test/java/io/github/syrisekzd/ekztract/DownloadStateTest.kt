@@ -3,6 +3,7 @@
 
 package io.github.syrisekzd.ekztract
 
+import com.yausername.youtubedl_android.YoutubeDLException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
@@ -125,5 +126,43 @@ class DownloadStateTest {
     @Test fun resourceLimitMessageIsDistinctFromUserCancellation() {
         val problem = DownloadProblem(true, true, IllegalStateException("Canceled."), "Download exceeded 100 MB.")
         assertTrue(problem.displayMessage().startsWith("Download exceeded 100 MB."))
+    }
+
+    @Test fun noVideoInspectionErrorHasActionableMessageAndTruthfulCleanup() {
+        val error = YoutubeDLException(
+            "WARNING: extractor notice\n" +
+                "ERROR: [twitter] https://x.com/example/status/123?token=private: " +
+                "No video could be found in this tweet\n"
+        )
+        val message = DownloadProblem(false, false, error, stage = DownloadStage.VIDEO_INSPECTION)
+            .displayMessage()
+        assertEquals(
+            "No accessible video found. This video may be restricted or unsupported. " +
+                "Try another public video. Temporary files could not be removed.",
+            message,
+        )
+        assertFalse(message.contains("token=private"))
+    }
+
+    @Test fun noVideoMessageDoesNotHideOtherFailures() {
+        val noVideo = YoutubeDLException("ERROR: [twitter] 123: No video could be found in this tweet")
+        val network = YoutubeDLException("ERROR: [twitter] 123: Unable to download webpage: timed out")
+        val unknown = YoutubeDLException("ERROR: [twitter] 123: Unexpected extractor failure")
+        val cases = listOf(
+            DownloadProblem(false, true, noVideo, stage = DownloadStage.MEDIA_TRANSFER) to "Media transfer failed.",
+            DownloadProblem(false, true, network, stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
+            DownloadProblem(false, true, unknown, stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
+            DownloadProblem(false, true, Exception("No video could be found in this tweet"),
+                stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
+            DownloadProblem(false, true, YoutubeDLException("WARNING: No video could be found in this tweet"),
+                stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
+            DownloadProblem(true, true, noVideo, stage = DownloadStage.VIDEO_INSPECTION) to "Canceled.",
+            DownloadProblem(true, true, noVideo, "Download exceeded 100 MB.",
+                DownloadStage.VIDEO_INSPECTION) to "Download exceeded 100 MB.",
+        )
+        cases.forEach { (problem, prefix) ->
+            assertTrue(problem.displayMessage(), problem.displayMessage().startsWith(prefix))
+            assertFalse(problem.displayMessage().contains("123"))
+        }
     }
 }

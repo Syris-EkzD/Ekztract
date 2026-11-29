@@ -3,6 +3,7 @@
 
 package io.github.syrisekzd.ekztract
 
+import com.yausername.youtubedl_android.YoutubeDLException
 import java.io.File
 
 /** Ownership remains held until the worker has finished cleanup and posted its result. */
@@ -97,6 +98,16 @@ internal class DownloadProblem(
     fun displayMessage(): String {
         val outcome = limitReason ?: if (canceled) "Canceled." else when (val reason = cause) {
             is IllegalArgumentException, is IllegalStateException -> reason.message ?: "Download failed."
+            is YoutubeDLException -> {
+                if (stage == DownloadStage.VIDEO_INSPECTION && reason.message?.lineSequence()?.any { line ->
+                    line.trimStart().startsWith("ERROR:") &&
+                        line.contains("No video could be found in this tweet", ignoreCase = true)
+                } == true) {
+                    "No accessible video found. This video may be restricted or unsupported. Try another public video."
+                } else {
+                    "${stage?.label ?: "Download"} failed. Check the link and network, then retry."
+                }
+            }
             else -> "${stage?.label ?: "Download"} failed. Check the link and network, then retry."
         }
         val cleanup = if (cleanupSucceeded) "No partial files remain." else "Temporary files could not be removed."
