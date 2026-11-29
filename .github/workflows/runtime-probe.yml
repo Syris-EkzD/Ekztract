@@ -22,8 +22,14 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install SDK
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Check published Maven coordinates
+        run: |
+          repo=https://repo.maven.apache.org/maven2/com/chaquo/python
+          for path in com.chaquo.python.gradle.plugin/17.2.0/com.chaquo.python.gradle.plugin-17.2.0.pom gradle/17.2.0/gradle-17.2.0.pom; do
+            curl --silent --show-error --location --max-time 30 --output /dev/null --write-out "%{http_code} $path\\n" "$repo/$path"
+          done
       - name: Resolve probe dependencies
-        run: ./gradlew -p runtime-poc :probe:dependencies --configuration debugRuntimeClasspath
+        run: ./gradlew -p runtime-poc :probe:dependencies --configuration debugRuntimeClasspath --info --stacktrace
       - name: Build isolated probe and instrumentation
         run: ./gradlew -p runtime-poc :probe:assembleDebug :probe:assembleDebugAndroidTest :probe:lintDebug --info
       - name: Inspect APK without uploading it
