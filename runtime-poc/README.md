@@ -19,3 +19,16 @@ Local gate 2 (only after gate 1 review, on owner's existing ARM64 Android device
 ./gradlew -p runtime-poc :probe:connectedDebugAndroidTest
 ```
 The probe and test app have separate IDs from Ekztract. Do not uninstall/clear the existing Ekztract application. The instrumentation test exercises only synthetic data. Actual existing provider support and production integration require separate acceptance. 
+
+## M5D.3 local provider feasibility
+
+Debug-only INTERNET permission and private worker command. The offline test still runs unchanged; the provider test skips without explicit local arguments. Use one authorized, public, small, canonical HTTPS video URL per invocation; no accounts, cookies, private content or sensitive links. Do not put URLs in GitHub, CI or reports. Prefer owner-controlled test content. Run on the existing ARM64 Galaxy A16 only, with no overlapping probe session. For example, with shell variable URL set locally:
+
+```sh
+./gradlew -p runtime-poc :probe:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=io.github.syrisekzd.ekztract.runtimeprobe.WorkerTest#authorizedProviderVideo \
+  -Pandroid.testInstrumentationRunnerArguments.provider=facebook \
+  "-Pandroid.testInstrumentationRunnerArguments.providerUrl=$URL"
+```
+
+Repeat for instagram, tiktok, x. Do not enable verbose Gradle/ADB logs for URLs. The probe deliberately uses HTTPS-only same-provider redirect preflight (stricter subset of production input), fixed options matching the existing one-video engine, no JS runtime/FFmpeg/cookies/updaters or proxy, private cache folder and worker watchdog (120s, 100 MB, 64 MB reserve). DNS preflight does not constrain subsequent extractor DNS/requests. Report failures as limitations, not proof a provider requires login. Android validates the output's video track and duration, cleans only its own test files after terminal/death evidence. Logcat tag EkztractRuntimeProbe reports provider label, bytes, OpenSSL version and CA count, not URL. No publication to Gallery or real transfer-cancel coverage claimed. The synthetic cancel test is separate. No network tests run in CI and no APKs uploaded. This is a feasibility harness, not production authorization or release clearance.

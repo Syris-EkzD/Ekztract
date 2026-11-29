@@ -1,6 +1,9 @@
 package io.github.syrisekzd.ekztract.runtimeprobe;
 
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+import android.media.MediaMetadataRetriever;
+import android.util.Log;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -45,7 +48,11 @@ public final class WorkerTest {
             binder.linkToDeath(dead::countDown, 0);
         }
         void send(int command, int id) throws Exception {
+            send(command, id, null);
+        }
+        void send(int command, int id, String url) throws Exception {
             Message m = Message.obtain(null, command, id, 0);
+            if (url != null) m.getData().putString("url", url);
             m.replyTo = client;
             new Messenger(binder).send(m);
         }
@@ -61,6 +68,55 @@ public final class WorkerTest {
         assertEquals(id, m.arg1);
         assertNotEquals(Process.myPid(), m.arg2);
         return m;
+    }
+
+    @Test public void authorizedProviderVideo() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("providerUrl");
+        String provider = InstrumentationRegistry.getArguments().getString("provider");
+        assumeTrue("No explicit local authorized fixture", url != null && provider != null);
+        assertTrue(java.util.Set.of("facebook", "instagram", "tiktok", "x").contains(provider));
+        File output = new File(context.getCacheDir(), "provider-probe-1000");
+        assertFalse("Stale private probe directory; inspect before retry", output.exists());
+        boolean safeToClean = false;
+        try (Bound worker = new Bound()) {
+            worker.connect();
+            worker.send(ProbeService.PROVIDER, 1000, url);
+            Message m = replies.poll(135, TimeUnit.SECONDS);
+            if (m == null) {
+                // The watchdog may already have killed the process.
+                if (worker.dead.getCount() != 0) {
+                    try { worker.send(ProbeService.CANCEL, 1000); }
+                    catch (android.os.RemoteException ignored) { }
+                }
+                safeToClean = worker.dead.await(10, TimeUnit.SECONDS);
+                fail("Provider probe timed out or worker died; cleanup safe=" + safeToClean);
+            }
+            assertEquals(1000, m.arg1);
+            assertNotEquals(Process.myPid(), m.arg2);
+            safeToClean = true; // Terminal reply is sent only after worker work exits.
+            assertEquals(m.getData().getString("text"), ProbeService.RESULT, m.what);
+            JSONObject result = new JSONObject(m.getData().getString("text"));
+            assertEquals(provider, result.getString("provider"));
+            File[] files = output.listFiles();
+            assertNotNull(files);
+            assertEquals(1, files.length);
+            File video = files[0];
+            assertTrue(video.isFile() && video.length() > 0 && video.length() <= 100_000_000L);
+            assertFalse(video.getName().endsWith(".part"));
+            try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
+                retriever.setDataSource(video.getAbsolutePath());
+                assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO));
+                assertTrue(Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) > 0);
+            }
+            Log.i("EkztractRuntimeProbe", "provider=" + provider + " bytes=" + video.length()
+                    + " openssl=" + result.getString("openssl") + " ca_count=" + result.getInt("ca_count"));
+        } finally {
+            if (safeToClean && output.isDirectory()) {
+                File[] files = output.listFiles();
+                if (files != null) for (File file : files) assertTrue(file.isFile() && file.delete());
+                assertTrue(output.delete());
+            }
+        }
     }
 
     @Test public void initializeCancelAndRecover() throws Exception {
