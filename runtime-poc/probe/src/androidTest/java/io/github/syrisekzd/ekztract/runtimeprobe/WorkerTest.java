@@ -96,7 +96,8 @@ public final class WorkerTest {
             safeToClean = true; // Terminal reply is sent only after worker work exits.
             assertEquals(m.getData().getString("text"), ProbeService.RESULT, m.what);
             JSONObject result = new JSONObject(m.getData().getString("text"));
-            assertTrue("provider check: " + result.optString("stage") + "/" + result.optString("error"), result.optBoolean("ok", false));
+            assertTrue("provider check: " + result.optString("stage") + "/" + result.optString("error")
+                    + " eligible=" + result.optInt("eligible_count", -1), result.optBoolean("ok", false));
             assertEquals(provider, result.getString("provider"));
             File[] files = output.listFiles();
             assertNotNull(files);
@@ -107,9 +108,12 @@ public final class WorkerTest {
             try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
                 retriever.setDataSource(video.getAbsolutePath());
                 assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO));
+                assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
                 assertTrue(Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)) > 0);
             }
             Log.i("EkztractRuntimeProbe", "provider=" + provider + " bytes=" + video.length()
+                    + " eligible=" + result.getInt("eligible_count")
+                    + " knownCombined=" + result.getInt("combined_count")
                     + " openssl=" + result.getString("openssl") + " ca_count=" + result.getInt("ca_count"));
         } finally {
             if (safeToClean && output.isDirectory()) {
