@@ -5,12 +5,7 @@ package io.github.syrisekzd.ekztract
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.UUID
 import android.os.StatFs
 import android.os.SystemClock
@@ -18,13 +13,14 @@ import android.os.SystemClock
 internal class DownloadEngine(private val context: Context) {
     private val terminal = TerminalDecision()
     private val processId = UUID.randomUUID().toString()
+    private val runtime = RuntimeClient(context, processId)
     @Volatile private var work: File? = null
     @Volatile private var watching = false
     @Volatile private var limitReason: String? = null
 
     /** Returns false once success/failure has already won the terminal decision. */
     fun cancel(): Boolean {
-        // The watchdog performs the wrapper's blocking waitFor away from the caller thread.
+        // RuntimeClient observes cancellation off the caller thread.
         return terminal.requestCancel()
     }
 
@@ -52,7 +48,6 @@ internal class DownloadEngine(private val context: Context) {
                     limitReason = "Storage could not be monitored."
                     cancel()
                 }
-                if (terminal.isCancelRequested()) YoutubeDL.getInstance().destroyProcessById(processId)
                 try { Thread.sleep(500) } catch (_: InterruptedException) { break }
             }
         }
@@ -69,46 +64,23 @@ internal class DownloadEngine(private val context: Context) {
             checkActive()
             progress("Initializing extractor…", null)
             stage = DownloadStage.EXTRACTOR_SETUP
-            ensurePinnedExtractor(context)
-            YoutubeDL.getInstance().init(context.applicationContext)
-            checkActive()
-
-            // -J emits one object for the input URL, including a collection envelope.
-            // Flat extraction plus a two-entry limit prevents traversing a large playlist.
-            progress("Checking video selection…", null)
-            stage = DownloadStage.VIDEO_INSPECTION
-            val metadata = YoutubeDLRequest(destination.toString())
-                .addOption("--ignore-config")
-                .addOption("--no-playlist")
-                .addOption("--dump-single-json")
-                .addOption("--flat-playlist")
-                .addOption("--playlist-end", 2)
-                .addOption("--simulate")
-                .addOption("--socket-timeout", 20)
-                .addOption("--retries", 1)
-                .addOption("--no-cache-dir")
-            val info = YoutubeDL.getInstance().execute(metadata, processId)
-            check(info.exitCode == 0) { "Extractor could not inspect the link." }
-            check(info.out.length <= 1_000_000) { "Video metadata is too large." }
-            checkActive()
-            VideoSelection.requireSingleVideo(info.out)
-            checkActive()
-
             val root = File(context.cacheDir, "m1-downloads")
             check(root.exists() || root.mkdirs()) { "Cannot create temporary storage." }
-            work = File(root, UUID.randomUUID().toString())
+            work = File(root, processId)
             check(work!!.mkdir()) { "Cannot create download directory." }
-            val request = singleVideoRequest(destination.toString(), File(work, "video.%(ext)s"))
-            checkActive()
-            stage = DownloadStage.MEDIA_TRANSFER
-            val response = YoutubeDL.getInstance().execute(request, processId) { percent, _, _ ->
+            runtime.run(destination.toString(), ::checkActive) { next, percent ->
+                stage = next
                 if (!terminal.isCancelRequested()) {
-                    val value = percent.toInt().takeIf { percent.isFinite() && it in 0..100 }
-                    progress(if (value == null) "Downloading…" else "Downloading $value%", value)
+                    val message = when (next) {
+                        DownloadStage.VIDEO_INSPECTION -> "Checking video selection…"
+                        DownloadStage.MEDIA_TRANSFER -> if (percent == null) "Downloading…" else "Downloading $percent%"
+                        else -> "Initializing extractor…"
+                    }
+                    progress(message, percent)
                 }
             }
+            check(runtime.safeToClean) { "Extractor worker termination could not be confirmed." }
             checkActive()
-            check(response.exitCode == 0) { "Extractor failed (exit ${response.exitCode})." }
             val output = work!!.listFiles()?.singleOrNull { it.isFile && !it.name.endsWith(".part") }
                 ?: error("No single completed video was produced.")
             stage = DownloadStage.VIDEO_VERIFICATION
@@ -119,6 +91,9 @@ internal class DownloadEngine(private val context: Context) {
                 check(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") {
                     "Output contains no playable video track."
                 }
+                check(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") {
+                    "Output contains no audio track."
+                }
                 check((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) > 0) {
                     "Video duration could not be verified."
                 }
@@ -127,7 +102,7 @@ internal class DownloadEngine(private val context: Context) {
             }
             return output
         } catch (error: Exception) {
-            val cleaned = cleanupWork(work)
+            val cleaned = runtime.safeToClean && cleanupWork(work)
             val canceled = terminal.finishError() == TerminalDecision.State.CANCELED
             throw DownloadProblem(canceled, cleaned, error, limitReason, stage)
         } finally {
@@ -138,51 +113,3 @@ internal class DownloadEngine(private val context: Context) {
     }
 }
 
-private const val PINNED_YTDLP_SHA256 = "e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256"
-
-/** The wrapper otherwise keeps its old app-private yt-dlp copy across APK upgrades. */
-private fun ensurePinnedExtractor(context: Context) {
-    val target = File(context.noBackupFilesDir,
-        "${YoutubeDL.baseName}/${YoutubeDL.ytdlpDirName}/${YoutubeDL.ytdlpBin}")
-    fun digest(file: File): String {
-        val hash = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                hash.update(buffer, 0, count)
-            }
-        }
-        return hash.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    }
-    if (target.isFile && digest(target) == PINNED_YTDLP_SHA256) return
-    check(target.parentFile?.isDirectory == true || target.parentFile?.mkdirs() == true) {
-        "Extractor storage could not be created."
-    }
-    val staged = File.createTempFile("yt-dlp-", ".tmp", target.parentFile)
-    try {
-        context.resources.openRawResource(R.raw.ytdlp).use { input ->
-            staged.outputStream().use { output -> input.copyTo(output) }
-        }
-        check(digest(staged) == PINNED_YTDLP_SHA256) { "Bundled extractor checksum did not match." }
-        Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING)
-    } finally {
-        staged.delete()
-    }
-}
-
-/** Rechecks the one-video rule when yt-dlp processes the URL for real. */
-internal fun singleVideoRequest(url: String, output: File): YoutubeDLRequest = YoutubeDLRequest(url)
-    .addOption("--ignore-config")
-    .addOption("--no-playlist")
-    .addOption("--break-match-filters", "!playlist_id")
-    .addOption("--max-filesize", "100M")
-    .addOption("--limit-rate", "2M")
-    .addOption("--socket-timeout", 20)
-    .addOption("--retries", 1)
-    .addOption("--fragment-retries", 1)
-    .addOption("--no-cache-dir")
-    .addOption("-f", "best[ext=mp4]/best")
-    .addOption("-o", output.absolutePath)

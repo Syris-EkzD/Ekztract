@@ -3,7 +3,6 @@
 
 package io.github.syrisekzd.ekztract
 
-import com.yausername.youtubedl_android.YoutubeDLException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
@@ -129,11 +128,7 @@ class DownloadStateTest {
     }
 
     @Test fun noVideoInspectionErrorHasActionableMessageAndTruthfulCleanup() {
-        val error = YoutubeDLException(
-            "WARNING: extractor notice\n" +
-                "ERROR: [twitter] https://x.com/example/status/123?token=private: " +
-                "No video could be found in this tweet\n"
-        )
+        val error = RuntimeFailure("no_video")
         val message = DownloadProblem(false, false, error, stage = DownloadStage.VIDEO_INSPECTION)
             .displayMessage()
         assertEquals(
@@ -144,17 +139,24 @@ class DownloadStateTest {
         assertFalse(message.contains("token=private"))
     }
 
+    @Test fun unsupportedVideoAndUnconfirmedCleanupAreDistinct() {
+        val message = DownloadProblem(false, false, RuntimeFailure("unsupported"),
+            stage = DownloadStage.VIDEO_INSPECTION).displayMessage()
+        assertTrue(message.startsWith("No supported single video with audio"))
+        assertTrue(message.endsWith("Temporary files could not be removed."))
+    }
+
     @Test fun noVideoMessageDoesNotHideOtherFailures() {
-        val noVideo = YoutubeDLException("ERROR: [twitter] 123: No video could be found in this tweet")
-        val network = YoutubeDLException("ERROR: [twitter] 123: Unable to download webpage: timed out")
-        val unknown = YoutubeDLException("ERROR: [twitter] 123: Unexpected extractor failure")
+        val noVideo = RuntimeFailure("no_video")
+        val network = RuntimeFailure("failed")
+        val unknown = RuntimeFailure("unexpected")
         val cases = listOf(
             DownloadProblem(false, true, noVideo, stage = DownloadStage.MEDIA_TRANSFER) to "Media transfer failed.",
             DownloadProblem(false, true, network, stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
             DownloadProblem(false, true, unknown, stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
             DownloadProblem(false, true, Exception("No video could be found in this tweet"),
                 stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
-            DownloadProblem(false, true, YoutubeDLException("WARNING: No video could be found in this tweet"),
+            DownloadProblem(false, true, RuntimeFailure("failed"),
                 stage = DownloadStage.VIDEO_INSPECTION) to "Video inspection failed.",
             DownloadProblem(true, true, noVideo, stage = DownloadStage.VIDEO_INSPECTION) to "Canceled.",
             DownloadProblem(true, true, noVideo, "Download exceeded 100 MB.",

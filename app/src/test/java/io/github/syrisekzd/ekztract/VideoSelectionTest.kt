@@ -3,10 +3,7 @@
 
 package io.github.syrisekzd.ekztract
 
-import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -76,11 +73,4 @@ class VideoSelectionTest {
         }
     }
 
-    @Test fun realDownloadCommandRejectsPlaylistEntries() {
-        val request = singleVideoRequest("https://example.com/video", File("video.%(ext)s"))
-        assertEquals("!playlist_id", request.getOption("--break-match-filters"))
-        assertTrue(request.hasOption("--no-playlist"))
-        assertEquals("2M", request.getOption("--limit-rate"))
-        assertFalse(request.hasOption("--max-downloads"))
-    }
 }
