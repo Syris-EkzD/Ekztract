@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Syris-EkzD -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="994"
+    android:viewportHeight="994">
+    <group
+        android:pivotX="497"
+        android:pivotY="497"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+    <path
+        android:fillColor="#FD49A4"
+        android:pathData="M282,202H727C753,202 773,222 773,248C773,274 753,294 727,294H316V676H727C753,676 773,698 773,725C773,752 753,773 727,773H282C249,773 222,746 222,713V262C222,229 249,202 282,202Z" />
+    <path
+        android:fillColor="#FD49A4"
+        android:pathData="M300,441H562L526,405C512,391 512,370 526,356C540,342 562,342 576,356L678,462C692,476 692,498 678,512L576,617C562,631 540,631 526,617C512,603 512,581 526,567L564,531H300Z" />
+    </group>
+</vector>

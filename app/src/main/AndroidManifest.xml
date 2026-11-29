@@ -8,9 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:usesCleartextTraffic="true"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="Ekztract"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/EkztractTheme">
         <activity
             android:name=".MainActivity"
             android:exported="true"
