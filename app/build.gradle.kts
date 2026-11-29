@@ -49,5 +49,11 @@ dependencies {
     implementation(platform("com.fasterxml.jackson:jackson-bom:2.21.7"))
     implementation("com.fasterxml.jackson.core:jackson-databind")
 
+    // The wrapper uses these to unpack its bundled Python runtime.
+    constraints {
+        implementation("org.apache.commons:commons-compress:1.28.0")
+        implementation("commons-io:commons-io:2.22.0")
+    }
+
     testImplementation("junit:junit:4.13.2")
 }
