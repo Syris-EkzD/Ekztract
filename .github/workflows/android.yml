@@ -19,9 +19,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Offline pinned extractor tests
+        run: |
+          python3.13 -m venv "$RUNNER_TEMP/ekztract-python-tests"
+          "$RUNNER_TEMP/ekztract-python-tests/bin/python" -m pip install --no-deps yt-dlp==2026.11.23
+          "$RUNNER_TEMP/ekztract-python-tests/bin/python" app/src/test/python/test_extractor_runtime.py
       - name: Report runtime dependencies
         run: |
           ./gradlew :app:dependencies --configuration debugRuntimeClasspath
@@ -29,4 +37,10 @@ jobs:
           ./gradlew :app:dependencyInsight --dependency com.fasterxml.jackson.core --configuration debugRuntimeClasspath
           ./gradlew :app:dependencyInsight --dependency com.fasterxml.jackson.core --configuration releaseRuntimeClasspath
       - name: Verify and build
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Inspect debug APK without uploading
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          sha256sum "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          python3.13 tools/inspect_apk.py "$apk"
