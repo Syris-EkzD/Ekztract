@@ -1,40 +1,23 @@
-# Third-party notices
+# Third-party notices for the integrated M5 runtime
 
-Ekztract source code is licensed under `GPL-3.0-or-later`. The following components are dependencies of the M0 starter. Their own licenses and attribution requirements remain in effect. A copy of the Apache License 2.0 is in [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
+This is the notice index for the **accepted debug APK** identified in [M5 release evidence](docs/M5-RELEASE-EVIDENCE.md). Ekztract is GPL-3.0-or-later; see [LICENSE](LICENSE). Third-party terms remain their own. This document and [the collected texts](licenses/upstream/README.md) are release preparation, not permission to distribute an APK. A future signed APK needs its own inventory and notice check.
 
-| Component in the resolved debug runtime | License | Upstream |
-|---|---|---|
-| AndroidX Activity 1.10.1, Compose BOM 2025.09.00 (Compose UI 1.9.1, Material 3 1.3.2), Graphics Path 1.0.1, and transitive `androidx.*` modules | Apache-2.0 | [AndroidX](https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt) |
-| Kotlin standard library 2.2.10 | Apache-2.0 | [Kotlin](https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt) |
-| Kotlin coroutines 1.8.1 and serialization core 1.7.3 | Apache-2.0 | [Coroutines](https://github.com/Kotlin/kotlinx.coroutines/blob/master/LICENSE.txt), [serialization](https://github.com/Kotlin/kotlinx.serialization/blob/master/LICENSE.txt) |
-| JetBrains annotations 23.0.0 | Apache-2.0 | [JetBrains annotations](https://github.com/JetBrains/java-annotations/blob/master/LICENSE.txt) |
-| JSpecify 1.0.0 | Apache-2.0 | [Published POM](https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.pom) |
-| Guava `listenablefuture` 1.0 | Apache-2.0 | [Published POM](https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0.pom) |
+The earlier M0–M5 wrapper/Commons notices are retained [as historical evidence](docs/history/M5-PRE-S07-NOTICES.md). They do not describe the integrated APK.
 
-The Gradle wrapper is build tooling under Apache-2.0 and is not packaged into the APK. JUnit 4.13.2 and its test dependencies are used only for local tests and are not packaged into the APK.
+| Shipped component | Version / license | Collected material and source |
+| --- | --- | --- |
+| AndroidX Activity, Compose UI/Foundation/Runtime/Material 3, Lifecycle, Core, Graphics Path and other resolved AndroidX modules | Exact versions recorded in APK `META-INF/*.version` and accepted CI graphs; Apache-2.0 | [Apache text](licenses/Apache-2.0.txt), embedded AndroidX licenses, [AndroidX source](https://github.com/androidx/androidx) |
+| Kotlin standard library 2.2.10; coroutines 1.8.1; serialization core 1.7.3; JetBrains annotations 23.0.0; JSpecify 1.0.0; Guava listenablefuture 1.0 | Apache-2.0 | [Apache text](licenses/Apache-2.0.txt); Maven source artifacts must be included in the source delivery set |
+| Jackson Core and Databind 2.21.7; Annotations 2.21 | Apache-2.0, with additional parser attributions | [Core, Databind, Annotations NOTICE and FastDoubleParser/Schubfach texts](licenses/upstream/README.md). The three parser licenses also occur in the APK |
+| Chaquopy runtime 17.2.0, including Java/native bridge and bootstrap | MIT | [Chaquopy text](licenses/Chaquopy-MIT.txt); [tagged source](https://github.com/chaquo/chaquopy/tree/17.2.0) |
+| CPython target 3.13.16-0 | PSF and incorporated terms | [3.13.16 LICENSE and component notices](licenses/upstream/README.md); [CPython source](https://github.com/python/cpython/tree/v3.13.16) and Chaquopy's mimalloc patch. The component notices cover bundled Expat, libmpdec, mimalloc and other applicable CPython code; source files retain their own headers |
+| Android source dependencies: bzip2 1.0.8-3; libffi 3.4.4-3; OpenSSL 3.5.9-0; SQLite 3.53.4-0; xz 5.4.6-1 | bzip2/libffi permissive; OpenSSL Apache-2.0; SQLite public domain; shipped liblzma public domain | [Collected bzip2, libffi, OpenSSL and XZ texts](licenses/upstream/README.md); [BeeWare recipes and patches](docs/M5-SOURCE-DELIVERY.md). SQLite's [public-domain dedication](https://www.sqlite.org/copyright.html) is the source lead. No xz command-line tools were packaged |
+| certifi CA data 2026.10.23 | MPL-2.0 for `cacert.pem` | [Tagged LICENSE](licenses/upstream/certifi-2026.10.23-LICENSE.txt), [tagged CA file](https://github.com/certifi/python-certifi/blob/2026.10.23/certifi/cacert.pem). The APK carries the CA data, not the certifi Python package |
+| yt-dlp 2026.11.23 wheel | Unlicense | [Exact wheel LICENSE](licenses/upstream/yt-dlp-2026.11.23-LICENSE.txt), [tagged source](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23) |
+| Chaquopy bootstrap `java._vendor.elftools` / pyelftools 0.26 | Public domain | [Exact embedded LICENSE](licenses/upstream/pyelftools-0.26-LICENSE.txt), [tagged source](https://github.com/eliben/pyelftools/tree/v0.26) |
+| Chaquopy bootstrap `pkg_resources` derived from setuptools 68.2.2 | MIT, with separate vendored terms | [Exact embedded setuptools LICENSE](licenses/upstream/setuptools-68.2.2-LICENSE.txt), [tagged source](https://github.com/pypa/setuptools/tree/v68.2.2) |
+| `pkg_resources._vendor`: packaging, platformdirs, typing_extensions, zipp, importlib_resources, jaraco modules, more_itertools | See [versioned vendor material index](licenses/upstream/README.md) | The code is packaged as `.pyc`; vendor names were observed in the APK bootstrap archive. The setuptools tag's `pkg_resources/_vendor/vendored.txt` supplies version leads; reconcile the jaraco submodules against the source-delivery set |
 
-The M0 dependency graph was inspected with `./gradlew :app:dependencies --configuration debugRuntimeClasspath` on 2026-11-26. At that time, no yt-dlp or FFmpeg artifact was integrated.
+The Compose BOM and Gradle wrapper are build inputs, not APK libraries. JUnit and Android test dependencies are not shipped. The old youtubedl-android wrapper, Commons IO/Compress/Codec/Lang, Mutagen, PyCryptodomex, QuickJS executable, FFmpeg/FFprobe/aria2c executables and raw `ytdlp.bin` were absent from the inspected APK. yt-dlp's `ffmpeg.pyc` and `quickjs.pyc` integration modules do **not** imply those optional binaries are present. Setuptools `package_index.py` was absent; its metadata alone does not make that implementation shipped.
 
-The [GNU compatibility guidance](https://www.gnu.org/licenses/license-compatibility.html) permits combining Apache-2.0 components with GPL version 3. These permissive components retain their original Apache terms; the Ekztract license does not relicense them.
-
-## M1 local-test runtime addition
-
-The M1 test APK adds `io.github.junkfood02.youtubedl-android:library:0.18.1` and its `common:0.18.1` module, whose published POMs declare GPL-3.0; source is at [youtubedl-android](https://github.com/yausername/youtubedl-android/tree/0.18.1). The resolved transitive additions include AndroidX AppCompat/Core, Jackson 2.11.1, and Commons IO 2.5 (Apache-2.0). The native payload also contains Python, yt-dlp, QuickJS, OpenSSL, and Python packages without embedded license/notice files. The component-level notice and corresponding-source inventory is incomplete, so this APK is **not cleared for public distribution**. See [M1 dependency evidence](docs/M1-DEPENDENCIES.md). FFmpeg is not included.
-
-## M2 R1 pinned extractor replacement
-
-The owner approved bundling the official [yt-dlp 2026.11.23 zipimport executable](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.11.23) for local debug testing. The binary at `app/src/main/res/raw/ytdlp.bin` has SHA-256 `e8665ed64d6b9172773e812f891fb707a0cb1ee8d9ef4fc1acb00cabee4c5256`, matching the release's `SHA2-256SUMS`. The upstream release identifies the zipimport executable's code as ISC and MIT; [yt-dlp source and license files](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23) remain upstream. The Android wrapper stays at 0.18.1. The APK does not perform runtime updates. This addition does not clear the wider bundled-runtime notice, source, and security inventory needed before public distribution.
-
-
-## M5 Jackson hardening candidate
-
-The app declares the [Jackson 2.21.7 BOM](https://github.com/FasterXML/jackson-bom/tree/jackson-bom-2.21.7), which aligns Core and Databind to 2.21.7 and Annotations to 2.21 (Apache-2.0). See [Core](https://github.com/FasterXML/jackson-core/tree/jackson-core-2.21.7), [Databind](https://github.com/FasterXML/jackson-databind/tree/jackson-databind-2.21.7), and [Annotations](https://github.com/FasterXML/jackson-annotations/tree/jackson-annotations-2.21). The older version above is historical M1 evidence. This change addresses the affected dependency in [CVE-2020-36518](https://github.com/advisories/GHSA-57j2-w4cx-62h2) and adds explicit metadata parser limits. Resolved debug/release graphs and CI are required evidence; this declaration does not establish full distribution clearance. Native runtime, notices and corresponding-source gaps remain open in Issue #10.
-
-
-## M5 Commons dependency hardening candidate
-
-The wrapper's bundled-runtime extraction uses Commons Compress and Commons IO. The app constrains [Commons Compress 1.28.0](https://github.com/apache/commons-compress/tree/rel/commons-compress-1.28.0) and [Commons IO 2.22.0](https://github.com/apache/commons-io/tree/rel/commons-io-2.22.0) (Apache-2.0), replacing the historical 1.12 and 2.5 resolutions. Compress adds Commons Codec 1.19.0 and Commons Lang 3.18.0 as declared dependencies (Apache-2.0); check actual debug and release resolution. See Apache's [Compress security reports](https://commons.apache.org/proper/commons-compress/security.html) and [IO security reports](https://commons.apache.org/proper/commons-io/security.html). The affected archive/XML/path-processing versions are replaced, not evidence of demonstrated exploitability through this app. The wrapper's existing file and stream ZIP APIs are exercised by synthetic regression tests; Android native symlink extraction and actual first initialization remain recipient-device acceptance checks. No additional archive format or download feature is exposed. Applicable LICENSE/NOTICE texts and final resolved dependencies must accompany any distributed package. This candidate is not a distribution clearance.
-
-## M5D.4 replacement runtime candidate (not release clearance)
-
-Earlier M1/M2 wrapper and Commons sections are historical. The candidate replaces the wrapper and bundled zipimport executable with [Chaquopy 17.2.0](https://github.com/chaquo/chaquopy/tree/17.2.0), MIT, [CPython 3.13.16](https://github.com/python/cpython/tree/v3.13.16) (Chaquopy target 3.13.16-0), and [yt-dlp 2026.11.23 PyPI wheel](https://pypi.org/project/yt-dlp/2026.11.23/). The applicable final resolved component inventory, exact license/NOTICE texts, source/build materials, CA trust and security assessment remain required. See Issue #10 and the separately retained feasibility PR #13. No public or invited APK distribution authorized.
+No aggregate `NOTICE` file for native and vendored components was embedded in the debug APK. Before conveyance, place these texts and the matching source set alongside the exact signed artifact under [the delivery procedure](docs/M5-SOURCE-DELIVERY.md); preserve upstream file-level notices and copyright headers. The runtime security disposition belongs to S08/S00 and remains open.
