@@ -106,12 +106,11 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun recoverOldWork(): Boolean {
+    private fun recoverOldWork(): Boolean = RuntimeFiles.exclusive(this) {
         val root = File(cacheDir, "m1-downloads")
-        val entries = root.listFiles() ?: return !root.exists()
-        if (entries.size > 100) return false
-        return entries.all { it.isDirectory && cleanupWork(it) }
-    }
+        val entries = root.listFiles() ?: return@exclusive !root.exists()
+        entries.size <= 100 && entries.all { it.isDirectory && cleanupWork(it) }
+    } ?: false
 
     private fun cancelIntent(task: DownloadSession.Task): PendingIntent {
         val intent = Intent(this, CancelDownloadReceiver::class.java)
