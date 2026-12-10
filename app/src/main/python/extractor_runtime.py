@@ -161,7 +161,9 @@ _ffmpeg_lock = Lock()
 def without_ffmpeg():
     with _ffmpeg_lock:
         original_paths = FFmpegPostProcessor._determine_executables
-        original_download = FFmpegFD.real_download
+        # real_download is inherited in the pinned version; restore the
+        # original class dictionary, not a new shadowing attribute.
+        original_download = FFmpegFD.__dict__.get("real_download")
 
         def deny_external(fd, filename, info):
             fd.ydl.policy.deny()
@@ -171,7 +173,10 @@ def without_ffmpeg():
             FFmpegFD.real_download = deny_external
             yield
         finally:
-            FFmpegFD.real_download = original_download
+            if original_download is None:
+                del FFmpegFD.real_download
+            else:
+                FFmpegFD.real_download = original_download
             FFmpegPostProcessor._determine_executables = original_paths
 
 

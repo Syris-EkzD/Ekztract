@@ -15,8 +15,6 @@ from yt_dlp.networking.exceptions import RequestError, CertificateVerifyError
 from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 from yt_dlp.downloader.external import FFmpegFD
 from yt_dlp.downloader.http import HttpFD
-from yt_dlp.downloader.hls import HlsFD
-from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.downloader.fragment import FragmentFD, HttpQuietDownloader
 from yt_dlp.utils import DownloadError
 from unittest.mock import patch
@@ -254,12 +252,19 @@ class TransportPolicyTest(unittest.TestCase):
                 self.assertTrue(ydl.policy.denied)
 
     def test_mixed_addresses_denied(self):
-        self.resolve.return_value += [(socket.AF_INET6, socket.SOCK_STREAM, 6, "",
-                                        ("::ffff:127.0.0.1", 443, 0, 0))]
-        with SingleVideoDL(self.opts) as ydl:
-            with self.assertRaises(RequestError):
-                ydl.urlopen("https://cdn.example.invalid/a")
-            self.assertEqual([], self.attempts)
+        with SingleVideoDL(self.opts) as control:
+            with control.urlopen("https://cdn.example.invalid/a") as response:
+                self.assertEqual(b"ok", response.read())
+        self.attempts.clear()
+        public = self.resolve.return_value.copy()
+        for value in ("::ffff:127.0.0.1", "::ffff:192.88.99.1"):
+            self.resolve.return_value = public + [(socket.AF_INET6, socket.SOCK_STREAM, 6, "",
+                                                   (value, 443, 0, 0))]
+            with SingleVideoDL(self.opts) as ydl:
+                with self.assertRaises(RequestError):
+                    ydl.urlopen("https://cdn.example.invalid/a")
+                self.assertTrue(ydl.policy.denied)
+                self.assertEqual([], self.attempts)
 
     def test_proxy_denied_with_public_dns(self):
         with SingleVideoDL(self.opts) as control:
@@ -272,6 +277,7 @@ class TransportPolicyTest(unittest.TestCase):
                 ydl.urlopen(Request("https://cdn.example.invalid/a", proxies={"https": "http://proxy.invalid:80"}))
             self.assertTrue(ydl.policy.denied)
             self.assertEqual([], self.attempts)
+            self.resolve.assert_not_called()
 
     def test_nonstandard_ports_denied_before_dns(self):
         for port in (0, 80, 8443, 65536):
@@ -354,6 +360,15 @@ class TransportPolicyTest(unittest.TestCase):
         self.assertEqual([first["url"], second["url"]], self.attempts)
         self.assertEqual([], list(Path(self.temp.name).iterdir()))
 
+    def test_false_probe_result_is_not_a_policy_denial(self):
+        first = fmt("first", "mp4", "h264", "aac")
+        second = fmt("second", "mp4", "h264", "aac")
+        with without_ffmpeg(), SingleVideoDL(self.opts) as ydl, patch.object(
+                HttpFD, "download", side_effect=[(False, True), (True, True)]) as native:
+            self.assertEqual([second], list(ydl._check_formats([first, second])))
+            ydl.policy.require_clean()
+            self.assertEqual(2, native.call_count)
+
     def test_probe_denial_is_task_fatal(self):
         bad = dict(fmt("bad", "mp4", "h264", "aac"), url="http://cdn.example.invalid/bad")
         with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
@@ -383,8 +398,13 @@ class TransportPolicyTest(unittest.TestCase):
     def test_ffmpeg_discovery_disabled_in_worker_threads_and_restored(self):
         original = FFmpegPostProcessor._determine_executables
         fallback = FFmpegFD.real_download
-        with patch("yt_dlp.postprocessor.ffmpeg._get_exe_version_output",
-                   side_effect=AssertionError("external discovery")) as discovery:
+        original_class_entry = FFmpegFD.__dict__.get("real_download")
+        with (
+            patch("yt_dlp.postprocessor.ffmpeg._get_exe_version_output",
+                  side_effect=AssertionError("external discovery")) as discovery,
+            patch("yt_dlp.postprocessor.ffmpeg.Popen.run",
+                  side_effect=AssertionError("external invocation")) as invoke,
+        ):
             with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
                 def check():
                     for pp in (FFmpegPostProcessor(), FFmpegPostProcessor(ydl)):
@@ -395,8 +415,10 @@ class TransportPolicyTest(unittest.TestCase):
                     pool.submit(check).result()
                 check()
             discovery.assert_not_called()
+            invoke.assert_not_called()
         self.assertIs(original, FFmpegPostProcessor._determine_executables)
         self.assertIs(fallback, FFmpegFD.real_download)
+        self.assertIs(original_class_entry, FFmpegFD.__dict__.get("real_download"))
 
     def test_fragment_and_key_requests_use_guard(self):
         with SingleVideoDL(self.opts) as ydl:
@@ -419,25 +441,35 @@ class TransportPolicyTest(unittest.TestCase):
     def test_swallowed_transfer_denial_never_returns_ok(self):
         info = {"id": "one", "url": "https://cdn.example.invalid/a", "extractor_key": "TikTok",
                 "vcodec": "h264", "acodec": "aac"}
-        calls = []
-        def extract(ydl, url, download=True):
-            calls.append(ydl)
-            if download:
-                fd = FragmentFD(ydl, self.opts)
-                ctx = {"tmpfilename": str(Path(self.temp.name, "fragment.part")),
-                       "fragment_index": 1, "dl": HttpQuietDownloader(ydl, self.opts)}
-                self.assertTrue(fd._download_fragment(ctx, "https://cdn.example.invalid/first", {}))
-                ctx["fragment_index"] = 2
-                try:
-                    fd._download_fragment(ctx, "http://cdn.example.invalid/fragment", {})
-                except RequestError:
-                    Path(self.temp.name, "video.mp4").write_bytes(b"partial")
-            return info
-        with patch.object(SingleVideoDL, "extract_info", extract):
-            self.assertNotEqual("ok", run("https://www.tiktok.com/video/1", self.temp.name, Reporter()))
-        self.assertEqual(2, len(calls))
-        self.assertTrue(calls[1].policy.denied)
-        self.assertEqual(["https://cdn.example.invalid/first"], self.attempts)
+        for denied in ("fragment", "key"):
+            with self.subTest(denied=denied), tempfile.TemporaryDirectory() as output:
+                self.attempts.clear()
+                calls = []
+                def extract(ydl, url, download=True):
+                    calls.append(ydl)
+                    if download:
+                        fd = FragmentFD(ydl, ydl.params)
+                        ctx = {"tmpfilename": str(Path(output, "fragment.part")),
+                               "fragment_index": 1, "dl": HttpQuietDownloader(ydl, ydl.params)}
+                        self.assertTrue(fd._download_fragment(ctx, "https://cdn.example.invalid/first", {}))
+                        ctx["fragment_index"] = 2
+                        try:
+                            if denied == "fragment":
+                                fd._download_fragment(ctx, "http://cdn.example.invalid/fragment", {})
+                            else:
+                                decrypt = fd.decrypter({"url": "https://cdn.example.invalid/manifest"})
+                                decrypt({"decrypt_info": {"METHOD": "AES-128",
+                                         "URI": "http://cdn.example.invalid/key"}, "media_sequence": 2}, b"partial")
+                        except RequestError:
+                            Path(output, "video.mp4").write_bytes(b"partial")
+                    return info
+                with patch.object(SingleVideoDL, "extract_info", extract):
+                    self.assertNotEqual("ok", run("https://www.tiktok.com/video/1", output, Reporter()))
+                self.assertEqual(2, len(calls))
+                self.assertFalse(calls[0].policy.denied)
+                self.assertTrue(calls[1].policy.denied)
+                self.assertEqual(["https://cdn.example.invalid/first"], self.attempts)
+                self.assertTrue(Path(output, "video.mp4").exists())
 
 
 if __name__ == "__main__":
