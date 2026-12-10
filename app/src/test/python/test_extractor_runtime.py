@@ -2,6 +2,7 @@
 import sys
 import unittest
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import io
 import socket
 import ssl
@@ -12,6 +13,10 @@ from yt_dlp.networking import Request
 from yt_dlp.networking._urllib import HTTPHandler
 from yt_dlp.networking.exceptions import RequestError, CertificateVerifyError
 from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+from yt_dlp.downloader.external import FFmpegFD
+from yt_dlp.downloader.http import HttpFD
+from yt_dlp.downloader.hls import HlsFD
+from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.downloader.fragment import FragmentFD, HttpQuietDownloader
 from yt_dlp.utils import DownloadError
 from unittest.mock import patch
@@ -20,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/python"))
 from extractor_runtime import VIDEO_FORMAT, combined_format, potential_combined_format, SingleVideoDL, Unsupported, single, options, Quiet, run
-from extractor_runtime import PolicyDenied, public_address, RestrictedUrllibRH
+from extractor_runtime import PolicyDenied, public_address, RestrictedUrllibRH, without_ffmpeg
 from yt_dlp import YoutubeDL
 from yt_dlp.version import __version__
 
@@ -150,14 +155,14 @@ class PipelineTest(unittest.TestCase):
             original_init(ydl, params, auto_init=False)
             ydl.add_info_extractor(TikTokFixtureIE())
 
-        def dl(ydl, name, info, *args, **kwargs):
+        def dl(fd, name, info, *args, **kwargs):
             downloads.append(info["id"])
             raise TransferBoundaryReached()
 
         with (
             tempfile.TemporaryDirectory() as output,
             patch.object(SingleVideoDL, "__init__", init),
-            patch.object(YoutubeDL, "dl", dl),
+            patch.object(HttpFD, "download", dl),
             patch.object(YoutubeDL, "urlopen", side_effect=AssertionError("network forbidden")),
         ):
             if accepted:
@@ -195,13 +200,15 @@ class TransportPolicyTest(unittest.TestCase):
         self.addCleanup(self.dns.stop)
         self.attempts = []
         self.redirect = None
+        self.fail_urls = set()
 
         def open_https(handler, req):
             self.attempts.append(req.full_url)
             self.assertEqual(ssl.CERT_REQUIRED, handler._context.verify_mode)
             self.assertTrue(handler._context.check_hostname)
             headers = Message()
-            status = 200
+            headers["Content-Length"] = "2"
+            status = 404 if req.full_url in self.fail_urls else 200
             if self.redirect is not None:
                 headers["Location"] = self.redirect
                 self.redirect = None
@@ -246,18 +253,48 @@ class TransportPolicyTest(unittest.TestCase):
                 self.assertEqual(["https://www.tiktok.com/video/1"], self.attempts)
                 self.assertTrue(ydl.policy.denied)
 
-    def test_mixed_addresses_and_proxy_denied(self):
+    def test_mixed_addresses_denied(self):
         self.resolve.return_value += [(socket.AF_INET6, socket.SOCK_STREAM, 6, "",
                                         ("::ffff:127.0.0.1", 443, 0, 0))]
         with SingleVideoDL(self.opts) as ydl:
             with self.assertRaises(RequestError):
                 ydl.urlopen("https://cdn.example.invalid/a")
             self.assertEqual([], self.attempts)
+
+    def test_proxy_denied_with_public_dns(self):
+        with SingleVideoDL(self.opts) as control:
+            with control.urlopen("https://cdn.example.invalid/a") as response:
+                self.assertEqual(b"ok", response.read())
+        self.attempts.clear()
+        self.resolve.reset_mock()
         with SingleVideoDL(self.opts) as ydl:
             with self.assertRaises(RequestError):
                 ydl.urlopen(Request("https://cdn.example.invalid/a", proxies={"https": "http://proxy.invalid:80"}))
             self.assertTrue(ydl.policy.denied)
             self.assertEqual([], self.attempts)
+
+    def test_nonstandard_ports_denied_before_dns(self):
+        for port in (0, 80, 8443, 65536):
+            target = f"https://cdn.example.invalid:{port}/media"
+            self.resolve.reset_mock()
+            with SingleVideoDL(self.opts) as ydl:
+                with self.assertRaises(RequestError):
+                    ydl.urlopen(target)
+                self.assertTrue(ydl.policy.denied)
+                self.resolve.assert_not_called()
+                self.assertEqual([], self.attempts)
+            with SingleVideoDL(self.opts) as ydl:
+                self.redirect = target
+                self.resolve.reset_mock()
+                with self.assertRaises(RequestError):
+                    ydl.urlopen("https://www.tiktok.com/video/1")
+                self.assertTrue(ydl.policy.denied)
+                self.assertEqual(1, self.resolve.call_count)
+                self.assertEqual(["https://www.tiktok.com/video/1"], self.attempts)
+                self.attempts.clear()
+        with SingleVideoDL(self.opts) as ydl:
+            with ydl.urlopen("https://cdn.example.invalid:443/media") as response:
+                self.assertEqual(b"ok", response.read())
 
     def test_direct_handler_and_socks_header_denial(self):
         with SingleVideoDL(self.opts) as ydl:
@@ -281,7 +318,9 @@ class TransportPolicyTest(unittest.TestCase):
 
     def test_address_classes(self):
         for address in ("127.0.0.1", "10.0.0.1", "100.64.0.1", "192.0.2.1", "224.0.0.1",
-                        "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "ff02::1"):
+                        "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "ff02::1",
+                        "192.88.99.1", "::ffff:192.88.99.1", "192.0.0.9", "192.0.0.10",
+                        "2001:1::1", "2002::1", "3fff:ffff::1"):
             self.assertFalse(public_address(address), address)
         for address in ("8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8"):
             self.assertTrue(public_address(address), address)
@@ -301,6 +340,63 @@ class TransportPolicyTest(unittest.TestCase):
             with self.assertRaises(PolicyDenied):
                 ydl.dl("fixture", {"url": "https://cdn.example.invalid/a", "protocol": "rtmp"})
             self.assertEqual([], self.attempts)
+
+    def test_native_probe_and_ordinary_failure_can_advance(self):
+        first = dict(fmt("first", "mp4", "h264", "aac"), url="https://cdn.example.invalid/bad")
+        second = dict(fmt("second", "mp4", "h264", "aac"), url="https://cdn.example.invalid/good")
+        self.fail_urls.add(first["url"])
+        with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
+            self.assertEqual([second], list(ydl._check_formats([first, second])))
+            self.assertFalse(first["__working"])
+            self.assertTrue(second["__working"])
+            ydl.policy.require_clean()
+            self.assertEqual(0, ydl._download_retcode)
+        self.assertEqual([first["url"], second["url"]], self.attempts)
+        self.assertEqual([], list(Path(self.temp.name).iterdir()))
+
+    def test_probe_denial_is_task_fatal(self):
+        bad = dict(fmt("bad", "mp4", "h264", "aac"), url="http://cdn.example.invalid/bad")
+        with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(PolicyDenied):
+                list(ydl._check_formats([bad]))
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+
+    def test_actual_hls_probe_and_internal_fallback(self):
+        # m3u8 (not m3u8_native) selects FFmpeg in upstream's reduced
+        # probe params; the corrected actual dispatch uses native HLS.
+        info = dict(fmt("hls", "mp4", "h264", "aac"), protocol="m3u8",
+                    hls_media_playlist_data="#EXTM3U\n#EXTINF:1,\nhttps://cdn.example.invalid/segment\n#EXT-X-ENDLIST\n")
+        with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
+            self.assertEqual([info], list(ydl._check_formats([info])))
+            ydl.policy.require_clean()
+        self.assertEqual(["https://cdn.example.invalid/segment"], self.attempts)
+        self.attempts.clear()
+        bad = dict(fmt("bad-hls", "mp4", "h264", "aac"), protocol="m3u8",
+                   hls_media_playlist_data="#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"https://cdn.example.invalid/key\"\n#EXTINF:1,\nhttps://cdn.example.invalid/segment\n")
+        with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(PolicyDenied):
+                list(ydl._check_formats([bad]))
+            self.assertTrue(ydl.policy.denied)
+        self.assertEqual([], self.attempts)
+
+    def test_ffmpeg_discovery_disabled_in_worker_threads_and_restored(self):
+        original = FFmpegPostProcessor._determine_executables
+        fallback = FFmpegFD.real_download
+        with patch("yt_dlp.postprocessor.ffmpeg._get_exe_version_output",
+                   side_effect=AssertionError("external discovery")) as discovery:
+            with without_ffmpeg(), SingleVideoDL(self.opts) as ydl:
+                def check():
+                    for pp in (FFmpegPostProcessor(), FFmpegPostProcessor(ydl)):
+                        self.assertFalse(pp.available)
+                        self.assertFalse(pp.probe_available)
+                    self.assertFalse(FFmpegFD.available())
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pool.submit(check).result()
+                check()
+            discovery.assert_not_called()
+        self.assertIs(original, FFmpegPostProcessor._determine_executables)
+        self.assertIs(fallback, FFmpegFD.real_download)
 
     def test_fragment_and_key_requests_use_guard(self):
         with SingleVideoDL(self.opts) as ydl:
@@ -327,8 +423,13 @@ class TransportPolicyTest(unittest.TestCase):
         def extract(ydl, url, download=True):
             calls.append(ydl)
             if download:
+                fd = FragmentFD(ydl, self.opts)
+                ctx = {"tmpfilename": str(Path(self.temp.name, "fragment.part")),
+                       "fragment_index": 1, "dl": HttpQuietDownloader(ydl, self.opts)}
+                self.assertTrue(fd._download_fragment(ctx, "https://cdn.example.invalid/first", {}))
+                ctx["fragment_index"] = 2
                 try:
-                    ydl.urlopen("http://cdn.example.invalid/fragment")
+                    fd._download_fragment(ctx, "http://cdn.example.invalid/fragment", {})
                 except RequestError:
                     Path(self.temp.name, "video.mp4").write_bytes(b"partial")
             return info
@@ -336,7 +437,7 @@ class TransportPolicyTest(unittest.TestCase):
             self.assertNotEqual("ok", run("https://www.tiktok.com/video/1", self.temp.name, Reporter()))
         self.assertEqual(2, len(calls))
         self.assertTrue(calls[1].policy.denied)
-        self.assertEqual([], self.attempts)
+        self.assertEqual(["https://cdn.example.invalid/first"], self.attempts)
 
 
 if __name__ == "__main__":

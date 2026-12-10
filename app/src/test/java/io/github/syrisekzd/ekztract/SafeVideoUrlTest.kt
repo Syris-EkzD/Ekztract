@@ -31,12 +31,14 @@ class SafeVideoUrlTest {
         val uri = SafeVideoUrl.parse("https://facebook.com/video")
         val public = InetAddress.getByName("8.8.8.8")
         for (value in listOf("127.0.0.1", "10.0.0.1", "100.64.0.1", "192.0.2.1",
-            "169.254.1.1", "::ffff:127.0.0.1", "fc00::1", "2001:db8::1", "ff02::1")) {
+            "169.254.1.1", "::ffff:127.0.0.1", "fc00::1", "2001:db8::1", "ff02::1",
+            "192.88.99.1", "::ffff:192.88.99.1", "192.0.0.9", "192.0.0.10",
+            "2001:1::1", "2002::1", "3fff:ffff::1")) {
             assertThrows(IllegalArgumentException::class.java) {
                 SafeVideoUrl.requirePublicHost(uri) { arrayOf(public, InetAddress.getByName(value)) }
             }
         }
-        SafeVideoUrl.requirePublicHost(uri) { arrayOf(public) }
+        SafeVideoUrl.requirePublicHost(uri) { arrayOf(public, InetAddress.getByName("2606:4700::1111")) }
     }
 
     @Test fun preflightRejectsDowngradeBeforeOpeningIt() {

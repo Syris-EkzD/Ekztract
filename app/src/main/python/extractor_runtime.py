@@ -7,6 +7,8 @@ import time
 import ipaddress
 import socket
 import urllib.request
+from contextlib import contextmanager
+from threading import Lock
 from urllib.parse import urlsplit, urljoin
 
 from yt_dlp.networking._urllib import UrllibRH, RedirectHandler
@@ -15,6 +17,8 @@ from yt_dlp.downloader import get_suitable_downloader
 from yt_dlp.downloader.http import HttpFD
 from yt_dlp.downloader.hls import HlsFD
 from yt_dlp.downloader.dash import DashSegmentsFD
+from yt_dlp.downloader.external import FFmpegFD
+from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 
 from yt_dlp import YoutubeDL, parse_options
 from yt_dlp.version import __version__
@@ -43,8 +47,11 @@ def public_address(value):
             return public_address(str(address.ipv4_mapped))
         if address not in ipaddress.ip_network("2000::/3") or any(
                 address in ipaddress.ip_network(network) for network in
-                ("2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20")):
+                ("2001::/23", "2001:db8::/32", "2002::/16", "3fff::/16")):
             return False
+    elif any(address in ipaddress.ip_network(network) for network in
+             ("192.0.0.0/24", "192.88.99.0/24")):
+        return False
     return address.is_global and not address.is_multicast and not address.is_reserved
 
 
@@ -65,7 +72,7 @@ class RequestPolicy:
             if (parts.scheme.lower() != "https" or not parts.hostname
                     or parts.username is not None or parts.password is not None
                     or "%" in parts.hostname or "\\" in parts.netloc
-                    or parts.port == 0):
+                    or parts.port not in (None, 443)):
                 self.deny()
             if resolve:
                 addresses = socket.getaddrinfo(parts.hostname, parts.port or 443,
@@ -129,7 +136,8 @@ class RestrictedUrllibRH(UrllibRH):
                         # Preserve upstream escaping of path/query spaces; the
                         # resolved opener request is validated before transport.
                         target = urljoin(req.full_url, location)
-                        if urlsplit(target).scheme.lower() != "https":
+                        if (urlsplit(target).scheme.lower() != "https"
+                                or urlsplit(target).port not in (None, 443)):
                             policy.deny()
                     except (ValueError, PolicyDenied):
                         fp.close()
@@ -141,6 +149,30 @@ class RestrictedUrllibRH(UrllibRH):
         opener.add_handler(Gate())
         opener.add_handler(RedirectGate())
         return opener
+
+
+# RuntimeWorker admits one task per one-shot process. Scope the pinned
+# class hooks to that task, not a ContextVar (which new threads don't inherit).
+# Restore on every exit; the lock also serializes accidental concurrent runs.
+_ffmpeg_lock = Lock()
+
+
+@contextmanager
+def without_ffmpeg():
+    with _ffmpeg_lock:
+        original_paths = FFmpegPostProcessor._determine_executables
+        original_download = FFmpegFD.real_download
+
+        def deny_external(fd, filename, info):
+            fd.ydl.policy.deny()
+
+        try:
+            FFmpegPostProcessor._determine_executables = lambda self: {}
+            FFmpegFD.real_download = deny_external
+            yield
+        finally:
+            FFmpegFD.real_download = original_download
+            FFmpegPostProcessor._determine_executables = original_paths
 
 
 class SingleVideoDL(YoutubeDL):
@@ -166,13 +198,37 @@ class SingleVideoDL(YoutubeDL):
         return super().urlopen(req)
 
     def dl(self, name, info, subtitle=False, test=False):
+        # Pinned YoutubeDL.dl reduces params for probes. Select and execute
+        # exactly one admitted class with the same effective params, including
+        # the native restriction omitted by upstream's reduced probe dict.
         self.policy.require_url(info.get("url", ""), resolve=False)
-        if get_suitable_downloader(info.copy(), self.params, to_stdout=(name == "-")) not in (
-                HttpFD, HlsFD, DashSegmentsFD):
+        if test:
+            verbose = self.params.get("verbose")
+            quiet = self.params.get("quiet") or not verbose
+            params = {
+                "test": True, "quiet": quiet, "verbose": verbose,
+                "noprogress": quiet, "nopart": True, "skip_unavailable_fragments": False,
+                "keep_fragments": False, "overwrites": True, "_no_ytdl_file": True,
+                "external_downloader": "native",
+                "ffmpeg_location": self.params.get("ffmpeg_location"),
+            }
+        else:
+            params = self.params
+        downloader = get_suitable_downloader(info, params, to_stdout=(name == "-"))
+        if downloader not in (HttpFD, HlsFD, DashSegmentsFD):
             self.policy.deny()
-        result = super().dl(name, info, subtitle=subtitle, test=test)
+        fd = downloader(self, params)
+        if not test:
+            for hook in self._progress_hooks:
+                fd.add_progress_hook(hook)
+        new_info = self._copy_infodict(info)
+        if new_info.get("http_headers") is None:
+            new_info["http_headers"] = self._calc_headers(new_info)
+        result = fd.download(name, new_info, subtitle)
         self.policy.require_clean()
-        if not result[0]:
+        # An ordinary failed probe may be skipped by _check_formats.
+        # A failed transfer may not produce success.
+        if not test and not result[0]:
             self.policy.deny()
         return result
 
@@ -234,14 +290,17 @@ def potential_combined_format(info):
 
 
 def run(url, output, reporter):
+    with without_ffmpeg():
+        return _run(url, output, reporter)
+
+
+def _run(url, output, reporter):
     stage = "VIDEO_INSPECTION"
     logger = Quiet()
     try:
         if __version__ != "2026.11.23":
             return "failed"
         RequestPolicy().require_url(url, resolve=False)
-        if urlsplit(url).port not in (None, 443):
-            return "unsupported"
         host = urlsplit(url).hostname
         family = next((k for k, v in HOSTS.items() if host in v.split()), None)
         if family is None:
