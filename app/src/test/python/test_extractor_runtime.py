@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/python"))
 from extractor_runtime import VIDEO_FORMAT, combined_format, potential_combined_format, SingleVideoDL, Unsupported, single, options, Quiet, run
-from extractor_runtime import PolicyDenied, RequestPolicy, public_address, RestrictedUrllibRH
+from extractor_runtime import PolicyDenied, public_address, RestrictedUrllibRH
 from yt_dlp import YoutubeDL
 from yt_dlp.version import __version__
 
@@ -256,6 +256,19 @@ class TransportPolicyTest(unittest.TestCase):
         with SingleVideoDL(self.opts) as ydl:
             with self.assertRaises(RequestError):
                 ydl.urlopen(Request("https://cdn.example.invalid/a", proxies={"https": "http://proxy.invalid:80"}))
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+
+    def test_direct_handler_and_socks_header_denial(self):
+        with SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(RequestError):
+                ydl._request_director.send(Request("http://cdn.example.invalid/a"))
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+        with SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(RequestError):
+                ydl.urlopen(Request("https://cdn.example.invalid/a",
+                                    headers={"Ytdl-socks-proxy": "socks5://proxy.invalid:1080"}))
             self.assertTrue(ydl.policy.denied)
             self.assertEqual([], self.attempts)
 

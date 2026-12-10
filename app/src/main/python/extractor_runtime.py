@@ -108,6 +108,10 @@ class RestrictedUrllibRH(UrllibRH):
             handler_order = 50
 
             def https_request(self, req):
+                # yt-dlp's HTTPHandler also accepts an internal SOCKS
+                # routing header independently of the proxy dictionary.
+                if any(name.lower() == "ytdl-socks-proxy" for name, _ in req.header_items()):
+                    policy.deny()
                 policy.require_url(req.full_url)
                 return req
 
