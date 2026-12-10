@@ -272,6 +272,13 @@ class TransportPolicyTest(unittest.TestCase):
             self.assertTrue(ydl.policy.denied)
             self.assertEqual([], self.attempts)
 
+        with SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(RequestError):
+                ydl._request_director.send(Request("https://cdn.example.invalid/a",
+                    headers={"Ytdl-socks-proxy": "socks5://proxy.invalid:1080"}))
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+
     def test_address_classes(self):
         for address in ("127.0.0.1", "10.0.0.1", "100.64.0.1", "192.0.2.1", "224.0.0.1",
                         "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "ff02::1"):

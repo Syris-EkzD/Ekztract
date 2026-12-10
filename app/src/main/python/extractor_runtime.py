@@ -159,6 +159,10 @@ class SingleVideoDL(YoutubeDL):
         url = req if isinstance(req, str) else (
             req.full_url if isinstance(req, urllib.request.Request) else req.url)
         self.policy.require_url(url, resolve=False)
+        if not isinstance(req, str) and any(
+                key.lower() in ("ytdl-socks-proxy", "ytdl-request-proxy")
+                for key in req.headers):
+            self.policy.deny()
         return super().urlopen(req)
 
     def dl(self, name, info, subtitle=False, test=False):
