@@ -3,6 +3,10 @@
 
 package io.github.syrisekzd.ekztract
 
+import java.net.InetAddress
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -15,6 +19,7 @@ class SafeVideoUrlTest {
     @Test fun rejectsAmbiguousOrUnsafeInput() {
         listOf(
             "", " https://example.com", "https://example.com\nhttps://example.org",
+            "http://facebook.com/a", "https://facebook.com:80/a", "http://facebook.com:443/a",
             "file:///etc/passwd", "https://user:pass@example.com/", "https://localhost/a",
             "https://127.0.0.1/a#part", "https://example.local/a", "https://example.com:8080/a",
             "https://example.com@127.0.0.1/a", "https://facebook.com.evil.example/watch",
@@ -23,8 +28,42 @@ class SafeVideoUrlTest {
     }
 
     @Test fun rejectsPrivateDnsResults() {
-        assertThrows(IllegalArgumentException::class.java) {
-            SafeVideoUrl.requirePublicHost(SafeVideoUrl.parse("http://127.0.0.1/video.mp4"))
+        val uri = SafeVideoUrl.parse("https://facebook.com/video")
+        val public = InetAddress.getByName("8.8.8.8")
+        for (value in listOf("127.0.0.1", "10.0.0.1", "100.64.0.1", "192.0.2.1",
+            "169.254.1.1", "::ffff:127.0.0.1", "fc00::1", "2001:db8::1", "ff02::1")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                SafeVideoUrl.requirePublicHost(uri) { arrayOf(public, InetAddress.getByName(value)) }
+            }
         }
+        SafeVideoUrl.requirePublicHost(uri) { arrayOf(public) }
+    }
+
+    @Test fun preflightRejectsDowngradeBeforeOpeningIt() {
+        val opened = mutableListOf<URI>()
+        val input = SafeVideoUrl.parse("https://facebook.com/a")
+        val public = InetAddress.getByName("8.8.8.8")
+        fun connection(uri: URI, location: String?): HttpURLConnection =
+            object : HttpURLConnection(URL(uri.toString())) {
+                override fun connect() {}
+                override fun disconnect() {}
+                override fun usingProxy() = false
+                override fun getResponseCode() = if (location == null) 200 else 302
+                override fun getHeaderField(name: String?) = if (name == "Location") location else null
+            }
+        assertThrows(IllegalArgumentException::class.java) {
+            SafeVideoUrl.preflight(input, { arrayOf(public) }) {
+                opened.add(it)
+                connection(it, "http://facebook.com/b")
+            }
+        }
+        assertEquals(listOf(input), opened)
+        opened.clear()
+        val result = SafeVideoUrl.preflight(input, { arrayOf(public) }) {
+            opened.add(it)
+            connection(it, if (it == input) "/b" else null)
+        }
+        assertEquals(URI("https://facebook.com/b"), result)
+        assertEquals(2, opened.size)
     }
 }

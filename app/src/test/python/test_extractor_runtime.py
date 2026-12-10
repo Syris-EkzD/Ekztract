@@ -2,12 +2,25 @@
 import sys
 import unittest
 import tempfile
+import io
+import socket
+import ssl
+import urllib.error
+import urllib.response
+from email.message import Message
+from yt_dlp.networking import Request
+from yt_dlp.networking._urllib import HTTPHandler
+from yt_dlp.networking.exceptions import RequestError, CertificateVerifyError
+from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+from yt_dlp.downloader.fragment import FragmentFD, HttpQuietDownloader
+from yt_dlp.utils import DownloadError
 from unittest.mock import patch
 from yt_dlp.extractor.common import InfoExtractor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "main/python"))
 from extractor_runtime import VIDEO_FORMAT, combined_format, potential_combined_format, SingleVideoDL, Unsupported, single, options, Quiet, run
+from extractor_runtime import PolicyDenied, RequestPolicy, public_address, RestrictedUrllibRH
 from yt_dlp import YoutubeDL
 from yt_dlp.version import __version__
 
@@ -169,6 +182,141 @@ class PipelineTest(unittest.TestCase):
 
     def test_matching_single_video_reaches_downloader(self):
         self.exercise(lambda video: video("original"), True)
+
+
+class TransportPolicyTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.opts = options("https://www.tiktok.com/video/1", self.temp.name, [], Quiet())
+        self.dns = patch("socket.getaddrinfo", return_value=[
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))])
+        self.resolve = self.dns.start()
+        self.addCleanup(self.dns.stop)
+        self.attempts = []
+        self.redirect = None
+
+        def open_https(handler, req):
+            self.attempts.append(req.full_url)
+            self.assertEqual(ssl.CERT_REQUIRED, handler._context.verify_mode)
+            self.assertTrue(handler._context.check_hostname)
+            headers = Message()
+            status = 200
+            if self.redirect is not None:
+                headers["Location"] = self.redirect
+                self.redirect = None
+                status = 302
+            response = urllib.response.addinfourl(io.BytesIO(b"ok"), headers, req.full_url, status)
+            response.msg = "fixture"
+            return response
+
+        self.transport = patch.object(HTTPHandler, "https_open", open_https)
+        self.transport.start()
+        self.addCleanup(self.transport.stop)
+        for method in ("http_open",):
+            guard = patch.object(HTTPHandler, method, side_effect=AssertionError("cleartext transport"))
+            mock = guard.start()
+            self.addCleanup(guard.stop)
+            self.addCleanup(mock.assert_not_called)
+
+    def test_only_restricted_handler_and_public_cdn_redirect(self):
+        with SingleVideoDL(self.opts) as ydl:
+            self.assertEqual([RestrictedUrllibRH], [type(h) for h in ydl._request_director.handlers.values()])
+            self.redirect = "https://cdn.example.invalid/media"
+            with ydl.urlopen("https://www.tiktok.com/video/1") as response:
+                self.assertEqual(b"ok", response.read())
+            self.assertEqual(["https://www.tiktok.com/video/1", "https://cdn.example.invalid/media"], self.attempts)
+            ydl.policy.require_clean()
+
+    def test_direct_and_redirect_denials_before_transport(self):
+        for url in ("http://cdn.example.invalid/a", "ftp://cdn.example.invalid/a",
+                    "file:///tmp/x", "data:text/plain,hello", "https://user@cdn.example.invalid/a"):
+            with SingleVideoDL(self.opts) as ydl:
+                self.attempts.clear()
+                with self.assertRaises(RequestError):
+                    ydl.urlopen(url)
+                self.assertEqual([], self.attempts)
+                self.assertTrue(ydl.policy.denied)
+        for url in ("http://cdn.example.invalid/a", "ftp://cdn.example.invalid/a", "file:///tmp/x"):
+            with SingleVideoDL(self.opts) as ydl:
+                self.attempts.clear()
+                self.redirect = url
+                with self.assertRaises(RequestError):
+                    ydl.urlopen("https://www.tiktok.com/video/1")
+                self.assertEqual(["https://www.tiktok.com/video/1"], self.attempts)
+                self.assertTrue(ydl.policy.denied)
+
+    def test_mixed_addresses_and_proxy_denied(self):
+        self.resolve.return_value += [(socket.AF_INET6, socket.SOCK_STREAM, 6, "",
+                                        ("::ffff:127.0.0.1", 443, 0, 0))]
+        with SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(RequestError):
+                ydl.urlopen("https://cdn.example.invalid/a")
+            self.assertEqual([], self.attempts)
+        with SingleVideoDL(self.opts) as ydl:
+            with self.assertRaises(RequestError):
+                ydl.urlopen(Request("https://cdn.example.invalid/a", proxies={"https": "http://proxy.invalid:80"}))
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+
+    def test_address_classes(self):
+        for address in ("127.0.0.1", "10.0.0.1", "100.64.0.1", "192.0.2.1", "224.0.0.1",
+                        "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "ff02::1"):
+            self.assertFalse(public_address(address), address)
+        for address in ("8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8"):
+            self.assertTrue(public_address(address), address)
+
+    def test_certificate_errors_propagate(self):
+        for message in ("certificate verify failed", "hostname mismatch"):
+            with SingleVideoDL(self.opts) as ydl, patch.object(
+                    HTTPHandler, "https_open", side_effect=urllib.error.URLError(
+                        ssl.SSLCertVerificationError(1, message))):
+                with self.assertRaises(CertificateVerifyError):
+                    ydl.urlopen("https://cdn.example.invalid/a")
+
+    def test_alternate_downloader_and_ffmpeg_disabled(self):
+        with SingleVideoDL(self.opts) as ydl:
+            self.assertFalse(FFmpegPostProcessor(ydl).available)
+            self.assertFalse(ydl.params["skip_unavailable_fragments"])
+            with self.assertRaises(PolicyDenied):
+                ydl.dl("fixture", {"url": "https://cdn.example.invalid/a", "protocol": "rtmp"})
+            self.assertEqual([], self.attempts)
+
+    def test_fragment_and_key_requests_use_guard(self):
+        with SingleVideoDL(self.opts) as ydl:
+            fd = FragmentFD(ydl, self.opts)
+            ctx = {"tmpfilename": str(Path(self.temp.name, "fragment.part")),
+                   "fragment_index": 1, "dl": HttpQuietDownloader(ydl, self.opts)}
+            with self.assertRaises((RequestError, DownloadError)):
+                fd._download_fragment(ctx, "http://cdn.example.invalid/fragment", {})
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+        with SingleVideoDL(self.opts) as ydl:
+            fd = FragmentFD(ydl, self.opts)
+            decrypt = fd.decrypter({"url": "https://cdn.example.invalid/manifest"})
+            with self.assertRaises(RequestError):
+                decrypt({"decrypt_info": {"METHOD": "AES-128",
+                         "URI": "http://cdn.example.invalid/key"}, "media_sequence": 1}, b"partial")
+            self.assertTrue(ydl.policy.denied)
+            self.assertEqual([], self.attempts)
+
+    def test_swallowed_transfer_denial_never_returns_ok(self):
+        info = {"id": "one", "url": "https://cdn.example.invalid/a", "extractor_key": "TikTok",
+                "vcodec": "h264", "acodec": "aac"}
+        calls = []
+        def extract(ydl, url, download=True):
+            calls.append(ydl)
+            if download:
+                try:
+                    ydl.urlopen("http://cdn.example.invalid/fragment")
+                except RequestError:
+                    Path(self.temp.name, "video.mp4").write_bytes(b"partial")
+            return info
+        with patch.object(SingleVideoDL, "extract_info", extract):
+            self.assertNotEqual("ok", run("https://www.tiktok.com/video/1", self.temp.name, Reporter()))
+        self.assertEqual(2, len(calls))
+        self.assertTrue(calls[1].policy.denied)
+        self.assertEqual([], self.attempts)
 
 
 if __name__ == "__main__":
