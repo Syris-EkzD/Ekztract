@@ -1,0 +1,24 @@
+# Versioned license and notice materials
+
+These texts were collected from named upstream refs for the integrated M5 **debug** APK. [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) explains applicability; [M5 source delivery](../../docs/M5-SOURCE-DELIVERY.md) explains the still-pending source bundle. The root `LICENSE`, `licenses/Apache-2.0.txt` and `licenses/Chaquopy-MIT.txt` are also part of the notice set. Original upstream source headers must be retained when source is delivered.
+
+| Current material | Exact upstream origin |
+| --- | --- |
+| `CPython-3.13.16-LICENSE.txt`; `CPython-3.13.16-THIRD-PARTY-LICENSES.rst` | [LICENSE](https://github.com/python/cpython/blob/v3.13.16/LICENSE), [Doc/license.rst](https://github.com/python/cpython/blob/v3.13.16/Doc/license.rst). The latter includes incorporated Expat, libmpdec, mimalloc, asyncio and other notices |
+| `OpenSSL-3.5.9-LICENSE.txt` | [OpenSSL 3.5.9 LICENSE](https://github.com/openssl/openssl/blob/openssl-3.5.9/LICENSE.txt) |
+| `bzip2-1.0.8-LICENSE.txt`; `libffi-3.4.4-LICENSE.txt`; `xz-5.4.6-COPYING.txt` | [bzip2 1.0.8](https://github.com/libarchive/bzip2/blob/bzip2-1.0.8/LICENSE), [libffi 3.4.4](https://github.com/libffi/libffi/blob/v3.4.4/LICENSE), [XZ 5.4.6](https://github.com/tukaani-project/xz/blob/v5.4.6/COPYING). XZ's COPYING distinguishes shipped liblzma from unshipped tools |
+| `certifi-2026.10.23-LICENSE.txt` | [certifi 2026.10.23 LICENSE](https://github.com/certifi/python-certifi/blob/2026.10.23/LICENSE), MPL-2.0 CA data |
+| `yt-dlp-2026.11.23-LICENSE.txt` | [yt-dlp 2026.11.23 LICENSE](https://github.com/yt-dlp/yt-dlp/blob/2026.11.23/LICENSE); byte-for-byte identical to the APK wheel's embedded LICENSE |
+| `pyelftools-0.26-LICENSE.txt`; `setuptools-68.2.2-LICENSE.txt` | [pyelftools v0.26](https://github.com/eliben/pyelftools/blob/v0.26/LICENSE), [setuptools v68.2.2](https://github.com/pypa/setuptools/blob/v68.2.2/LICENSE); each matches its APK bootstrap metadata license byte-for-byte |
+| `packaging-23.1-LICENSE.txt`, `LICENSE.APACHE.txt`, `LICENSE.BSD.txt` | [packaging 23.1](https://github.com/pypa/packaging/tree/23.1), dual-license statement and both full terms |
+| `platformdirs-2.6.2-LICENSE.txt`; `typing_extensions-4.4.0-LICENSE.txt`; `zipp-3.7.0-LICENSE.txt`; `importlib_resources-5.10.2-LICENSE.txt`; `jaraco.text-3.7.0-LICENSE.txt`; `more_itertools-8.8.0-LICENSE.txt` | [platformdirs 2.6.2](https://github.com/tox-dev/platformdirs/tree/2.6.2), [typing_extensions 4.4.0](https://github.com/python/typing_extensions/tree/4.4.0), [zipp v3.7.0](https://github.com/jaraco/zipp/tree/v3.7.0), [importlib_resources v5.10.2](https://github.com/python/importlib_resources/tree/v5.10.2), [jaraco.text v3.7.0](https://github.com/jaraco/jaraco.text/tree/v3.7.0), [more_itertools v8.8.0](https://github.com/more-itertools/more-itertools/tree/v8.8.0); version leads from [pkg_resources vendor list](https://github.com/pypa/setuptools/blob/v68.2.2/pkg_resources/_vendor/vendored.txt) and [setuptools vendor list](https://github.com/pypa/setuptools/blob/v68.2.2/setuptools/_vendor/vendored.txt) |
+| `jaraco.functools-3.5.2-LICENSE.txt` | [v3.5.2 MIT license](https://github.com/jaraco/jaraco.functools/blob/v3.5.2/LICENSE), a license lead for the vendored jaraco family. The *exact* embedded `jaraco.functools` package version is not inferred from this filename; the [Chaquopy 17.2.0 source snapshot](../../docs/M5-SOURCE-DELIVERY.md) identifies its shipped source copy |
+| Jackson Core 2.21.7, Databind 2.21.7, Annotations 2.21 NOTICE texts and Core FastDoubleParser/Schubfach licenses | [Jackson Core](https://github.com/FasterXML/jackson-core/tree/jackson-core-2.21.7), [Databind](https://github.com/FasterXML/jackson-databind/tree/jackson-databind-2.21.7), [Annotations](https://github.com/FasterXML/jackson-annotations/tree/jackson-annotations-2.21) at the filenames already retained in this directory |
+
+SQLite [dedicates its code to the public domain](https://www.sqlite.org/copyright.html), rather than providing a conventional LICENSE file. The collected CPython component notices include the mimalloc license for its bundled copy; an unrelated mimalloc release license is not presented as the source of that copy. APK `META-INF` also carries AndroidX and Jackson parser license entries. No aggregate native/vendor NOTICE was embedded.
+
+## Historical PR #12 materials
+
+The CPython 3.12.11, Mutagen, PyCryptodome and four Commons texts from the former wrapper-based runtime are retained under [licenses/history](../history/README.md), **not** as a claim that those components ship in the integrated APK. The old zipimport yt-dlp binary assessment is also historical; the current APK carries the PyPI wheel.
+
+This collection is not a complete source bundle. Source archive hashes, complete JVM source artifacts and final signed-artifact correspondence still need the [final bundle gate](../../docs/M5-SOURCE-DELIVERY.md).
