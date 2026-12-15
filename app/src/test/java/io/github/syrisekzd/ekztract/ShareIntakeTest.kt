@@ -15,6 +15,8 @@ class ShareIntakeTest {
 
     @Test fun rejectsAmbiguousAndUnsupportedText() {
         listOf(
+            "http://facebook.com/a", "https://facebook.com/a http://x.com/b",
+            "http://facebook.com/a https://x.com/b", "https://facebook.com/a,http://x.com/b",
             "No link", "https://facebook.com/a https://x.com/b",
             "https://facebook.com/a,https://x.com/b", "https://facebook.com/a file://local",
             "https://evil.example/video", "https://facebook.com.evil.example/video",
